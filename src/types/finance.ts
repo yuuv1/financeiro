@@ -1,5 +1,15 @@
 export type TransactionType = 'income' | 'expense';
 
+export type PaymentMethod =
+  | 'pix'
+  | 'debit'
+  | 'credit'
+  | 'boleto'
+  | 'rdb'
+  | 'invoice_payment'
+  | 'transfer'
+  | 'other';
+
 export interface Category {
   id: string;
   name: string;
@@ -20,6 +30,9 @@ export interface Transaction {
   is_recurring: boolean;
   notes?: string;
   calendar_event_id?: string | null;
+  external_id?: string | null;
+  payment_method?: PaymentMethod | null;
+  merchant?: string | null;
 }
 
 export interface CreditCard {

@@ -20,6 +20,7 @@ import {
   TrendingUp,
   TrendingDown,
   Smartphone,
+  Sparkles,
 } from 'lucide-react';
 import {
   FinanceState,
@@ -60,6 +61,7 @@ import { CategoryBudgetsSection } from './components/CategoryBudgetsSection';
 import { TransactionsSection } from './components/TransactionsSection';
 import { SavingsGoalsSection } from './components/SavingsGoalsSection';
 import { CalendarRemindersSection } from './components/CalendarRemindersSection';
+import { NubankSection } from './components/NubankSection';
 import {
   TransactionModal,
   AdjustBalanceModal,
@@ -67,7 +69,13 @@ import {
   InstallPwaModal,
 } from './components/Modals';
 
-type ActiveTab = 'dashboard' | 'cards' | 'calendar' | 'budgets' | 'transactions';
+type ActiveTab =
+  | 'dashboard'
+  | 'nubank'
+  | 'cards'
+  | 'calendar'
+  | 'budgets'
+  | 'transactions';
 
 const DARK_MODE_KEY = 'meu_financeiro_dark_mode';
 
@@ -138,7 +146,7 @@ export function App() {
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
 
-    // Atalhos do manifest PWA (?action=expense | ?action=income | ?tab=cards)
+    // Atalhos do manifest PWA
     const params = new URLSearchParams(window.location.search);
     const action = params.get('action');
     const tab = params.get('tab');
@@ -151,6 +159,7 @@ export function App() {
       setTxModalOpen(true);
       window.history.replaceState({}, '', '/');
     } else if (
+      tab === 'nubank' ||
       tab === 'cards' ||
       tab === 'calendar' ||
       tab === 'budgets' ||
@@ -224,15 +233,12 @@ export function App() {
     const client = getSupabaseClient(supabaseConfig);
     if (!client) return;
 
-    // 1. Busca imediata ao abrir o app
     pullLatestFromSupabase();
 
-    // 2. Assina mudanças em tempo real via WebSockets do Supabase
     const unsubscribeRealtime = subscribeToRealtimeSync(client, () => {
       pullLatestFromSupabase();
     });
 
-    // 3. Atualiza sempre que o usuário abre/desbloqueia o celular ou volta para a janela no PC
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
         pullLatestFromSupabase();
@@ -403,7 +409,6 @@ export function App() {
     return pendingTxWithoutRem + openInvWithoutRem;
   }, [monthTransactions, monthInvoices, state.calendarReminders]);
 
-  // Verifica se o sistema está recém-zerado (sem lançamentos nem cartões ainda)
   const isFreshStart =
     state.transactions.length === 0 &&
     state.creditCards.length === 0 &&
@@ -412,6 +417,129 @@ export function App() {
   // ==========================================================================
   // HANDLERS
   // ==========================================================================
+  const handleImportNubankBatch = (payload: {
+    newTransactions: Array<Omit<Transaction, 'id'>>;
+    updateNubankCardInvoice?: {
+      month: string;
+      amount: number;
+      isPaid: boolean;
+    };
+    addRdbToGoalAmount?: number;
+  }) => {
+    setState((prev) => {
+      const now = Date.now();
+      const createdTxs: Transaction[] = payload.newTransactions.map(
+        (t, idx) => ({
+          ...t,
+          id: `tx-nb-${now}-${idx}`,
+        })
+      );
+
+      let nextCards = [...prev.creditCards];
+      let nextInvoices = [...prev.cardInvoices];
+
+      if (
+        payload.updateNubankCardInvoice &&
+        payload.updateNubankCardInvoice.amount > 0
+      ) {
+        let nubankCard = nextCards.find((c) =>
+          c.name.toLowerCase().includes('nubank')
+        );
+        if (!nubankCard) {
+          nubankCard = {
+            id: `card-nubank-${now}`,
+            name: 'Nubank',
+            brand: 'Mastercard',
+            color: '#820ad1',
+            credit_limit: Math.max(
+              3000,
+              Math.ceil(payload.updateNubankCardInvoice.amount / 500) * 500
+            ),
+            closing_day: 3,
+            due_day: 10,
+          };
+          nextCards.push(nubankCard);
+        }
+
+        const invMonth = payload.updateNubankCardInvoice.month;
+        const existingInv = nextInvoices.find(
+          (i) => i.card_id === nubankCard!.id && i.month === invMonth
+        );
+
+        if (existingInv) {
+          nextInvoices = nextInvoices.map((i) =>
+            i.id === existingInv.id
+              ? {
+                  ...i,
+                  amount: payload.updateNubankCardInvoice!.amount,
+                  is_paid:
+                    payload.updateNubankCardInvoice!.isPaid || i.is_paid,
+                }
+              : i
+          );
+        } else {
+          nextInvoices.push({
+            id: `inv-nb-${now}`,
+            card_id: nubankCard.id,
+            month: invMonth,
+            amount: payload.updateNubankCardInvoice.amount,
+            is_paid: payload.updateNubankCardInvoice.isPaid,
+            paid_at: payload.updateNubankCardInvoice.isPaid
+              ? getTodayDateStr()
+              : null,
+            notes: 'Sincronizada via Extrato/Fatura Nubank',
+          });
+        }
+      }
+
+      let nextGoals = [...prev.savingsGoals];
+      if (payload.addRdbToGoalAmount && payload.addRdbToGoalAmount > 0) {
+        const existingGoal =
+          nextGoals.find((g) => g.name.toLowerCase().includes('nubank')) ||
+          nextGoals[0];
+
+        if (existingGoal) {
+          nextGoals = nextGoals.map((g) =>
+            g.id === existingGoal.id
+              ? {
+                  ...g,
+                  current_amount:
+                    g.current_amount + payload.addRdbToGoalAmount!,
+                }
+              : g
+          );
+        } else {
+          nextGoals.push({
+            id: `goal-nb-${now}`,
+            name: 'Caixinha Nubank (RDB)',
+            current_amount: payload.addRdbToGoalAmount,
+            target_amount: Math.max(5000, payload.addRdbToGoalAmount * 3),
+            color: '#820ad1',
+            icon: 'shield-check',
+          });
+        }
+      }
+
+      const next: FinanceState = {
+        ...prev,
+        transactions: [...createdTxs, ...prev.transactions],
+        creditCards: nextCards,
+        cardInvoices: nextInvoices,
+        savingsGoals: nextGoals,
+      };
+
+      if (createdTxs.length > 0) {
+        const importedMonth = createdTxs[0].date.slice(0, 7);
+        if (importedMonth) {
+          setSelectedMonth(importedMonth);
+        }
+      }
+
+      syncWithCloudIfEnabled(next);
+      return next;
+    });
+  };
+
   const handleSaveTransaction = (
     txData: Omit<Transaction, 'id'>,
     existingId?: string,
@@ -1122,6 +1250,7 @@ export function App() {
             <nav className="hidden md:flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl mr-1">
               {[
                 { id: 'dashboard', label: 'Início', icon: LayoutDashboard },
+                { id: 'nubank', label: 'Nubank', icon: Sparkles },
                 { id: 'cards', label: 'Cartões', icon: CreditCardIcon },
                 { id: 'calendar', label: 'Agenda', icon: CalendarCheck },
                 { id: 'budgets', label: 'Limites', icon: Target },
@@ -1129,13 +1258,18 @@ export function App() {
               ].map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
+                const isNubank = tab.id === 'nubank';
                 return (
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id as ActiveTab)}
                     className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
                       isActive
-                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                        ? isNubank
+                          ? 'bg-[#820ad1] text-white shadow-2xs'
+                          : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                        : isNubank
+                        ? 'text-[#820ad1] dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
@@ -1170,7 +1304,7 @@ export function App() {
                 className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] sm:text-xs font-bold shadow-2xs transition cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span className="hidden xs:inline sm:inline">Instalar App</span>
+                <span className="hidden sm:inline">Instalar App</span>
               </button>
             )}
 
@@ -1220,34 +1354,34 @@ export function App() {
       {/* CONTEÚDO PRINCIPAL COMPACTO (MOBILE-FIRST) */}
       <main className="max-w-7xl mx-auto px-2.5 sm:px-5 pt-2.5 sm:pt-4 space-y-3">
         {/* Card Guia Rápido quando o sistema está 100% zerado */}
-        {isFreshStart && (
-          <div className="rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-600 to-teal-600 text-white p-3.5 sm:p-4 shadow-sm">
+        {isFreshStart && activeTab === 'dashboard' && (
+          <div className="rounded-2xl bg-gradient-to-r from-[#820ad1] via-purple-700 to-emerald-600 text-white p-3.5 sm:p-4 shadow-sm">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-100">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-purple-100">
                   <Smartphone className="w-3.5 h-3.5" />
-                  Começando do Zero • Sincronizado PC & Celular
+                  Começando do Zero • Especial para quem usa Nubank
                 </div>
                 <p className="text-xs sm:text-sm font-bold text-white">
-                  Seu controle financeiro está limpo e pronto. Comece definindo
-                  seu saldo atual ou adicionando seu primeiro lançamento:
+                  Importe seu extrato/fatura do Nubank para preencher tudo
+                  sozinho ou comece lançando manualmente:
                 </p>
               </div>
 
-              <div className="grid grid-cols-3 sm:flex items-center gap-1.5 shrink-0">
+              <div className="grid grid-cols-2 sm:flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => setActiveTab('nubank')}
+                  className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white text-[#820ad1] hover:bg-purple-50 text-xs font-extrabold shadow-xs transition cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>Importar Extrato Nubank</span>
+                </button>
                 <button
                   onClick={() => setAdjustBalanceOpen(true)}
                   className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold transition cursor-pointer"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
                   <span>Saldo Inicial</span>
-                </button>
-                <button
-                  onClick={openNewIncome}
-                  className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-white text-emerald-700 hover:bg-emerald-50 text-[11px] font-bold transition cursor-pointer"
-                >
-                  <TrendingUp className="w-3.5 h-3.5 shrink-0" />
-                  <span>+ Entrada</span>
                 </button>
                 <button
                   onClick={() => openNewExpense()}
@@ -1363,7 +1497,21 @@ export function App() {
           </div>
         )}
 
-        {/* ABA 2: CARTÕES */}
+        {/* ABA NUBANK: LEITOR INTELIGENTE DE EXTRATOS E FATURAS + RAIO-X */}
+        {activeTab === 'nubank' && (
+          <NubankSection
+            transactions={state.transactions}
+            monthTransactions={monthTransactions}
+            categories={state.categories}
+            creditCards={state.creditCards}
+            savingsGoals={state.savingsGoals}
+            selectedMonth={selectedMonth}
+            hideValues={hideValues}
+            onImportNubankBatch={handleImportNubankBatch}
+          />
+        )}
+
+        {/* ABA CARTÕES */}
         {activeTab === 'cards' && (
           <CreditCardsSection
             creditCards={state.creditCards}
@@ -1380,7 +1528,7 @@ export function App() {
           />
         )}
 
-        {/* ABA 3: AGENDA GOOGLE CALENDAR */}
+        {/* ABA AGENDA GOOGLE CALENDAR */}
         {activeTab === 'calendar' && (
           <CalendarRemindersSection
             reminders={state.calendarReminders}
@@ -1394,7 +1542,7 @@ export function App() {
           />
         )}
 
-        {/* ABA 4: LIMITES POR CATEGORIA + CAIXINHAS */}
+        {/* ABA LIMITES POR CATEGORIA + CAIXINHAS */}
         {activeTab === 'budgets' && (
           <div className="space-y-3">
             <CategoryBudgetsSection
@@ -1416,7 +1564,7 @@ export function App() {
           </div>
         )}
 
-        {/* ABA 5: EXTRATO COMPLETO */}
+        {/* ABA EXTRATO COMPLETO */}
         {activeTab === 'transactions' && (
           <TransactionsSection
             transactions={monthTransactions}
@@ -1445,8 +1593,8 @@ export function App() {
         <span className="text-xs font-extrabold">Lançar</span>
       </button>
 
-      {/* BOTTOM NAVIGATION BAR COMPLETA (5 ABAS) ESTILO APP NATIVO NO CELULAR */}
-      <nav className="fixed bottom-0 inset-x-0 z-40 md:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-1 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] grid grid-cols-5 items-center shadow-lg">
+      {/* BOTTOM NAVIGATION BAR COMPLETA (6 ABAS) ESTILO APP NATIVO NO CELULAR */}
+      <nav className="fixed bottom-0 inset-x-0 z-40 md:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-1 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] grid grid-cols-6 items-center shadow-lg">
         <button
           onClick={() => setActiveTab('dashboard')}
           className={`flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
@@ -1457,6 +1605,18 @@ export function App() {
         >
           <LayoutDashboard className="w-4 h-4" />
           <span className="text-[10px] mt-0.5">Início</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('nubank')}
+          className={`flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
+            activeTab === 'nubank'
+              ? 'text-[#820ad1] dark:text-purple-400 font-extrabold'
+              : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          <Sparkles className="w-4 h-4" />
+          <span className="text-[10px] mt-0.5">Nubank</span>
         </button>
 
         <button
