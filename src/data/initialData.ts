@@ -1,4 +1,13 @@
-import { FinanceState, Category } from '../types/finance';
+import { FinanceState, Category, PlanningConfig } from '../types/finance';
+
+export const DEFAULT_PLANNING_CONFIG: PlanningConfig = {
+  planned_income: 0,
+  essential_pct: 50,
+  lifestyle_pct: 30,
+  savings_pct: 20,
+  emergency_months: 6,
+  monthly_savings_target: 0,
+};
 
 export const DEFAULT_CATEGORIES: Category[] = [
   {
@@ -91,5 +100,6 @@ export function buildInitialData(): FinanceState {
     transactions: [],
     savingsGoals: [],
     calendarReminders: [],
+    planningConfig: DEFAULT_PLANNING_CONFIG,
   };
 }

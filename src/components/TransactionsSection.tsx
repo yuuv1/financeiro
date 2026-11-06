@@ -11,6 +11,7 @@ import {
   CopyPlus,
   ChevronRight,
   CalendarCheck,
+  Sparkles,
 } from 'lucide-react';
 import { Category, Transaction } from '../types/finance';
 import { CategoryIcon } from './CategoryIcon';
@@ -35,6 +36,7 @@ interface TransactionsSectionProps {
   onTogglePaid: (txId: string) => void;
   onImportRecurring: () => void;
   onScheduleTxReminder?: (tx: Transaction) => void;
+  onOpenNubankImporter?: () => void;
 }
 
 export const TransactionsSection: React.FC<TransactionsSectionProps> = ({
@@ -51,6 +53,7 @@ export const TransactionsSection: React.FC<TransactionsSectionProps> = ({
   onTogglePaid,
   onImportRecurring,
   onScheduleTxReminder,
+  onOpenNubankImporter,
 }) => {
   const [filterType, setFilterType] = useState<
     'all' | 'expense' | 'income' | 'pending' | 'recurring'
@@ -103,6 +106,16 @@ export const TransactionsSection: React.FC<TransactionsSectionProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {onOpenNubankImporter && (
+            <button
+              onClick={onOpenNubankImporter}
+              title="Ler e analisar extrato ou fatura do Nubank"
+              className="inline-flex items-center gap-1 text-xs font-bold bg-purple-50 dark:bg-purple-950/70 hover:bg-purple-100 text-[#820ad1] dark:text-purple-300 border border-purple-200 dark:border-purple-800 px-2.5 py-1.5 rounded-xl transition cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Ler Nubank</span>
+            </button>
+          )}
           {hasRecurringToImport && (
             <button
               onClick={onImportRecurring}

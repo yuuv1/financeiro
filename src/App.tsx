@@ -9,7 +9,7 @@ import {
   Plus,
   LayoutDashboard,
   CreditCard as CreditCardIcon,
-  Target,
+  Compass,
   ReceiptText,
   CalendarCheck,
   Moon,
@@ -17,9 +17,7 @@ import {
   Download,
   RefreshCw,
   SlidersHorizontal,
-  TrendingUp,
   TrendingDown,
-  Smartphone,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -31,6 +29,7 @@ import {
   Category,
   SavingsGoal,
   CalendarReminder,
+  PlanningConfig,
   SupabaseConfig,
 } from './types/finance';
 import {
@@ -53,7 +52,7 @@ import {
   pushStateToSupabase,
   subscribeToRealtimeSync,
 } from './services/storageService';
-import { DEFAULT_CATEGORIES } from './data/initialData';
+import { DEFAULT_CATEGORIES, DEFAULT_PLANNING_CONFIG } from './data/initialData';
 import { SummaryCards } from './components/SummaryCards';
 import { FinancialHealthBar } from './components/FinancialHealthBar';
 import { CreditCardsSection } from './components/CreditCardsSection';
@@ -61,6 +60,7 @@ import { CategoryBudgetsSection } from './components/CategoryBudgetsSection';
 import { TransactionsSection } from './components/TransactionsSection';
 import { SavingsGoalsSection } from './components/SavingsGoalsSection';
 import { CalendarRemindersSection } from './components/CalendarRemindersSection';
+import { FinancialPlanningSection } from './components/FinancialPlanningSection';
 import { NubankSection } from './components/NubankSection';
 import {
   TransactionModal,
@@ -71,11 +71,11 @@ import {
 
 type ActiveTab =
   | 'dashboard'
-  | 'nubank'
+  | 'planning'
   | 'cards'
   | 'calendar'
-  | 'budgets'
-  | 'transactions';
+  | 'transactions'
+  | 'nubank';
 
 const DARK_MODE_KEY = 'meu_financeiro_dark_mode';
 
@@ -159,10 +159,10 @@ export function App() {
       setTxModalOpen(true);
       window.history.replaceState({}, '', '/');
     } else if (
+      tab === 'planning' ||
       tab === 'nubank' ||
       tab === 'cards' ||
       tab === 'calendar' ||
-      tab === 'budgets' ||
       tab === 'transactions'
     ) {
       setActiveTab(tab);
@@ -350,6 +350,15 @@ export function App() {
     monthExpensePending -
     monthInvoicesOpen;
 
+  const remainingDaysInMonth = useMemo(() => {
+    const [y, m] = selectedMonth.split('-').map(Number);
+    const totalDays = new Date(y, m, 0).getDate();
+    if (selectedMonth === getCurrentMonthStr()) {
+      return Math.max(1, totalDays - new Date().getDate() + 1);
+    }
+    return totalDays;
+  }, [selectedMonth]);
+
   const upcomingCardAlerts = useMemo(() => {
     return state.creditCards
       .map((card) => {
@@ -417,6 +426,34 @@ export function App() {
   // ==========================================================================
   // HANDLERS
   // ==========================================================================
+  const handleUpdatePlanningConfig = (nextConfig: PlanningConfig) => {
+    setState((prev) => {
+      const next = {
+        ...prev,
+        planningConfig: nextConfig,
+      };
+      syncWithCloudIfEnabled(next);
+      return next;
+    });
+  };
+
+  const handleAutoDistributeCategoryLimits = (
+    newLimits: Record<string, number>
+  ) => {
+    setState((prev) => {
+      const next = {
+        ...prev,
+        categories: prev.categories.map((c) =>
+          newLimits[c.id] !== undefined
+            ? { ...c, monthly_limit: newLimits[c.id] }
+            : c
+        ),
+      };
+      syncWithCloudIfEnabled(next);
+      return next;
+    });
+  };
+
   const handleImportNubankBatch = (payload: {
     newTransactions: Array<Omit<Transaction, 'id'>>;
     updateNubankCardInvoice?: {
@@ -1157,6 +1194,7 @@ export function App() {
       cardInvoices: [],
       savingsGoals: [],
       calendarReminders: [],
+      planningConfig: DEFAULT_PLANNING_CONFIG,
     };
     setState(emptyState);
     syncWithCloudIfEnabled(emptyState);
@@ -1250,11 +1288,11 @@ export function App() {
             <nav className="hidden md:flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl mr-1">
               {[
                 { id: 'dashboard', label: 'Início', icon: LayoutDashboard },
-                { id: 'nubank', label: 'Nubank', icon: Sparkles },
+                { id: 'planning', label: 'Planejar', icon: Compass },
                 { id: 'cards', label: 'Cartões', icon: CreditCardIcon },
                 { id: 'calendar', label: 'Agenda', icon: CalendarCheck },
-                { id: 'budgets', label: 'Limites', icon: Target },
                 { id: 'transactions', label: 'Extrato', icon: ReceiptText },
+                { id: 'nubank', label: 'Ler Nubank', icon: Sparkles },
               ].map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
@@ -1279,6 +1317,20 @@ export function App() {
                 );
               })}
             </nav>
+
+            {/* Atalho rápido no celular para Ler Extrato Nubank */}
+            <button
+              onClick={() => setActiveTab('nubank')}
+              title="Ler e Analisar Extrato do Nubank"
+              className={`md:hidden inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
+                activeTab === 'nubank'
+                  ? 'bg-[#820ad1] text-white'
+                  : 'bg-purple-50 dark:bg-purple-950/70 text-[#820ad1] dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Nubank</span>
+            </button>
 
             <button
               onClick={openNewIncome}
@@ -1355,26 +1407,33 @@ export function App() {
       <main className="max-w-7xl mx-auto px-2.5 sm:px-5 pt-2.5 sm:pt-4 space-y-3">
         {/* Card Guia Rápido quando o sistema está 100% zerado */}
         {isFreshStart && activeTab === 'dashboard' && (
-          <div className="rounded-2xl bg-gradient-to-r from-[#820ad1] via-purple-700 to-emerald-600 text-white p-3.5 sm:p-4 shadow-sm">
+          <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-emerald-900 to-teal-800 text-white p-3.5 sm:p-4 shadow-sm border border-emerald-700/40">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-purple-100">
-                  <Smartphone className="w-3.5 h-3.5" />
-                  Começando do Zero • Especial para quem usa Nubank
+                <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-300">
+                  <Compass className="w-3.5 h-3.5" />
+                  Planejamento Financeiro Pessoal • Começando do Zero
                 </div>
                 <p className="text-xs sm:text-sm font-bold text-white">
-                  Importe seu extrato/fatura do Nubank para preencher tudo
-                  sozinho ou comece lançando manualmente:
+                  Configure sua meta mensal de orçamento ou puxe seu extrato do
+                  Nubank para alimentar seu planejamento automaticamente:
                 </p>
               </div>
 
               <div className="grid grid-cols-2 sm:flex items-center gap-1.5 shrink-0">
                 <button
+                  onClick={() => setActiveTab('planning')}
+                  className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-400 text-slate-950 hover:bg-emerald-300 text-xs font-extrabold shadow-xs transition cursor-pointer"
+                >
+                  <Compass className="w-3.5 h-3.5 shrink-0" />
+                  <span>Montar Meu Plano</span>
+                </button>
+                <button
                   onClick={() => setActiveTab('nubank')}
-                  className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white text-[#820ad1] hover:bg-purple-50 text-xs font-extrabold shadow-xs transition cursor-pointer"
+                  className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-[#820ad1] hover:bg-[#6b07ad] text-white text-[11px] font-bold transition cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  <span>Importar Extrato Nubank</span>
+                  <span>Ler Nubank</span>
                 </button>
                 <button
                   onClick={() => setAdjustBalanceOpen(true)}
@@ -1382,13 +1441,6 @@ export function App() {
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
                   <span>Saldo Inicial</span>
-                </button>
-                <button
-                  onClick={() => openNewExpense()}
-                  className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-[11px] font-bold transition cursor-pointer"
-                >
-                  <TrendingDown className="w-3.5 h-3.5 shrink-0" />
-                  <span>+ Gasto</span>
                 </button>
               </div>
             </div>
@@ -1416,6 +1468,9 @@ export function App() {
           <div className="space-y-3">
             <FinancialHealthBar
               monthIncomeTotal={monthIncomePaid + monthIncomePending}
+              plannedIncome={state.planningConfig.planned_income}
+              savingsTargetPct={state.planningConfig.savings_pct}
+              remainingDaysInMonth={remainingDaysInMonth}
               monthExpenseTotal={monthExpensePaid + monthExpensePending}
               monthInvoicesTotal={monthInvoicesOpen + monthInvoicesPaid}
               hideValues={hideValues}
@@ -1423,6 +1478,7 @@ export function App() {
               onPayInvoiceQuick={(cardId) =>
                 handleToggleInvoicePaid(cardId, selectedMonth)
               }
+              onOpenPlanning={() => setActiveTab('planning')}
             />
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
@@ -1470,6 +1526,7 @@ export function App() {
                   onTogglePaid={handleToggleTransactionPaid}
                   onImportRecurring={handleImportRecurring}
                   onScheduleTxReminder={handleScheduleTxReminder}
+                  onOpenNubankImporter={() => setActiveTab('nubank')}
                 />
               </div>
 
@@ -1497,21 +1554,58 @@ export function App() {
           </div>
         )}
 
-        {/* ABA NUBANK: LEITOR INTELIGENTE DE EXTRATOS E FATURAS + RAIO-X */}
-        {activeTab === 'nubank' && (
-          <NubankSection
-            transactions={state.transactions}
-            monthTransactions={monthTransactions}
-            categories={state.categories}
-            creditCards={state.creditCards}
-            savingsGoals={state.savingsGoals}
-            selectedMonth={selectedMonth}
-            hideValues={hideValues}
-            onImportNubankBatch={handleImportNubankBatch}
-          />
+        {/* ABA 2: PLANEJAMENTO FINANCEIRO COMPLETO (ORÇAMENTO 50/30/20 + RESERVA + PROJEÇÃO + TETOS + CAIXINHAS) */}
+        {activeTab === 'planning' && (
+          <div className="space-y-3">
+            <FinancialPlanningSection
+              planningConfig={state.planningConfig}
+              categories={state.categories}
+              transactions={state.transactions}
+              monthTransactions={monthTransactions}
+              creditCards={state.creditCards}
+              cardInvoices={state.cardInvoices}
+              savingsGoals={state.savingsGoals}
+              selectedMonth={selectedMonth}
+              hideValues={hideValues}
+              onUpdatePlanningConfig={handleUpdatePlanningConfig}
+              onAutoDistributeCategoryLimits={handleAutoDistributeCategoryLimits}
+              onGoToBudgets={() => {
+                const el = document.getElementById('planning-budgets-grid');
+                el?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              onGoToNubank={() => setActiveTab('nubank')}
+            />
+
+            <div
+              id="planning-budgets-grid"
+              className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start"
+            >
+              <div className="lg:col-span-7">
+                <CategoryBudgetsSection
+                  categories={state.categories}
+                  monthTransactions={monthTransactions}
+                  hideValues={hideValues}
+                  onUpdateCategoryLimit={handleUpdateCategoryLimit}
+                  onAddCategory={handleAddCategory}
+                  onDeleteCategory={handleDeleteCategory}
+                  onQuickExpenseInCategory={(catId) => openNewExpense(catId)}
+                />
+              </div>
+
+              <div className="lg:col-span-5">
+                <SavingsGoalsSection
+                  goals={state.savingsGoals}
+                  hideValues={hideValues}
+                  onUpdateGoalAmount={handleUpdateGoalAmount}
+                  onAddGoal={handleAddGoal}
+                  onDeleteGoal={handleDeleteGoal}
+                />
+              </div>
+            </div>
+          </div>
         )}
 
-        {/* ABA CARTÕES */}
+        {/* ABA 3: CARTÕES */}
         {activeTab === 'cards' && (
           <CreditCardsSection
             creditCards={state.creditCards}
@@ -1528,7 +1622,7 @@ export function App() {
           />
         )}
 
-        {/* ABA AGENDA GOOGLE CALENDAR */}
+        {/* ABA 4: AGENDA GOOGLE CALENDAR */}
         {activeTab === 'calendar' && (
           <CalendarRemindersSection
             reminders={state.calendarReminders}
@@ -1542,29 +1636,7 @@ export function App() {
           />
         )}
 
-        {/* ABA LIMITES POR CATEGORIA + CAIXINHAS */}
-        {activeTab === 'budgets' && (
-          <div className="space-y-3">
-            <CategoryBudgetsSection
-              categories={state.categories}
-              monthTransactions={monthTransactions}
-              hideValues={hideValues}
-              onUpdateCategoryLimit={handleUpdateCategoryLimit}
-              onAddCategory={handleAddCategory}
-              onDeleteCategory={handleDeleteCategory}
-              onQuickExpenseInCategory={(catId) => openNewExpense(catId)}
-            />
-            <SavingsGoalsSection
-              goals={state.savingsGoals}
-              hideValues={hideValues}
-              onUpdateGoalAmount={handleUpdateGoalAmount}
-              onAddGoal={handleAddGoal}
-              onDeleteGoal={handleDeleteGoal}
-            />
-          </div>
-        )}
-
-        {/* ABA EXTRATO COMPLETO */}
+        {/* ABA 5: EXTRATO COMPLETO */}
         {activeTab === 'transactions' && (
           <TransactionsSection
             transactions={monthTransactions}
@@ -1579,6 +1651,21 @@ export function App() {
             onTogglePaid={handleToggleTransactionPaid}
             onImportRecurring={handleImportRecurring}
             onScheduleTxReminder={handleScheduleTxReminder}
+            onOpenNubankImporter={() => setActiveTab('nubank')}
+          />
+        )}
+
+        {/* UTILITÁRIO DE IMPORTAÇÃO E ANÁLISE DE EXTRATO NUBANK */}
+        {activeTab === 'nubank' && (
+          <NubankSection
+            transactions={state.transactions}
+            monthTransactions={monthTransactions}
+            categories={state.categories}
+            creditCards={state.creditCards}
+            savingsGoals={state.savingsGoals}
+            selectedMonth={selectedMonth}
+            hideValues={hideValues}
+            onImportNubankBatch={handleImportNubankBatch}
           />
         )}
       </main>
@@ -1593,8 +1680,8 @@ export function App() {
         <span className="text-xs font-extrabold">Lançar</span>
       </button>
 
-      {/* BOTTOM NAVIGATION BAR COMPLETA (6 ABAS) ESTILO APP NATIVO NO CELULAR */}
-      <nav className="fixed bottom-0 inset-x-0 z-40 md:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-1 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] grid grid-cols-6 items-center shadow-lg">
+      {/* BOTTOM NAVIGATION BAR (5 ABAS CENTRAIS DE PLANEJAMENTO NO CELULAR) */}
+      <nav className="fixed bottom-0 inset-x-0 z-40 md:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-1 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] grid grid-cols-5 items-center shadow-lg">
         <button
           onClick={() => setActiveTab('dashboard')}
           className={`flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
@@ -1608,15 +1695,15 @@ export function App() {
         </button>
 
         <button
-          onClick={() => setActiveTab('nubank')}
+          onClick={() => setActiveTab('planning')}
           className={`flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
-            activeTab === 'nubank'
-              ? 'text-[#820ad1] dark:text-purple-400 font-extrabold'
+            activeTab === 'planning'
+              ? 'text-emerald-600 dark:text-emerald-400 font-extrabold'
               : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          <Sparkles className="w-4 h-4" />
-          <span className="text-[10px] mt-0.5">Nubank</span>
+          <Compass className="w-4 h-4" />
+          <span className="text-[10px] mt-0.5">Planejar</span>
         </button>
 
         <button
@@ -1641,18 +1728,6 @@ export function App() {
         >
           <CalendarCheck className="w-4 h-4" />
           <span className="text-[10px] mt-0.5">Agenda</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('budgets')}
-          className={`flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
-            activeTab === 'budgets'
-              ? 'text-amber-600 dark:text-amber-400 font-bold'
-              : 'text-slate-500 dark:text-slate-400'
-          }`}
-        >
-          <Target className="w-4 h-4" />
-          <span className="text-[10px] mt-0.5">Limites</span>
         </button>
 
         <button
