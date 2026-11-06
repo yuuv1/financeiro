@@ -2,6 +2,18 @@
 -- MEU FINANCEIRO - SCHEMA COMPLETO NO SUPABASE (PREFIXO ISOLADO fin_)
 -- ============================================================================
 
+create table if not exists public.fin_app_settings (
+  id text primary key default 'default',
+  opening_balance numeric(12,2) not null default 0,
+  planned_income numeric(12,2) not null default 0,
+  essential_pct integer not null default 50,
+  lifestyle_pct integer not null default 30,
+  savings_pct integer not null default 20,
+  emergency_months integer not null default 6,
+  monthly_savings_target numeric(12,2) not null default 0,
+  updated_at timestamptz not null default now()
+);
+
 create table if not exists public.fin_categories (
   id text primary key,
   name text not null,
@@ -23,8 +35,13 @@ create table if not exists public.fin_transactions (
   is_recurring boolean not null default false,
   notes text,
   calendar_event_id text,
+  external_id text,
+  payment_method text,
+  merchant text,
   created_at timestamptz not null default now()
 );
+
+create index if not exists idx_fin_transactions_external_id on public.fin_transactions(external_id);
 
 create table if not exists public.fin_credit_cards (
   id text primary key,
