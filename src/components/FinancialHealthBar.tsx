@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Bell, CheckCircle2 } from 'lucide-react';
+import { Activity, Bell, CheckCircle2, Compass } from 'lucide-react';
 import { formatCurrency } from '../utils/format';
 
 interface UpcomingCardAlert {
@@ -12,23 +12,33 @@ interface UpcomingCardAlert {
 
 interface FinancialHealthBarProps {
   monthIncomeTotal: number;
+  plannedIncome?: number;
+  savingsTargetPct?: number;
+  remainingDaysInMonth?: number;
   monthExpenseTotal: number;
   monthInvoicesTotal: number;
   hideValues: boolean;
   upcomingAlerts: UpcomingCardAlert[];
   onPayInvoiceQuick: (cardId: string) => void;
+  onOpenPlanning?: () => void;
 }
 
 export const FinancialHealthBar: React.FC<FinancialHealthBarProps> = ({
   monthIncomeTotal,
+  plannedIncome = 0,
+  savingsTargetPct = 20,
+  remainingDaysInMonth = 15,
   monthExpenseTotal,
   monthInvoicesTotal,
   hideValues,
   upcomingAlerts,
   onPayInvoiceQuick,
+  onOpenPlanning,
 }) => {
+  const effectiveIncome =
+    plannedIncome > 0 ? plannedIncome : monthIncomeTotal;
   const totalOutflow = monthExpenseTotal + monthInvoicesTotal;
-  const baseReference = Math.max(monthIncomeTotal, totalOutflow, 1);
+  const baseReference = Math.max(effectiveIncome, totalOutflow, 1);
 
   const expensePct = Math.min(
     100,
@@ -38,11 +48,17 @@ export const FinancialHealthBar: React.FC<FinancialHealthBarProps> = ({
     100 - expensePct,
     Math.round((monthInvoicesTotal / baseReference) * 100)
   );
-  const freeAmount = Math.max(0, monthIncomeTotal - totalOutflow);
+  const freeAmount = Math.max(0, effectiveIncome - totalOutflow);
   const freePct = Math.max(0, 100 - expensePct - invoicePct);
 
   const commitmentRate =
-    monthIncomeTotal > 0 ? Math.round((totalOutflow / monthIncomeTotal) * 100) : 0;
+    effectiveIncome > 0 ? Math.round((totalOutflow / effectiveIncome) * 100) : 0;
+
+  // Cálculo do Ritmo Diário Seguro respeitando a meta de reserva
+  const targetSavings = (effectiveIncome * savingsTargetPct) / 100;
+  const safeSpendable = Math.max(0, effectiveIncome - targetSavings - totalOutflow);
+  const safeDaily =
+    remainingDaysInMonth > 0 ? safeSpendable / remainingDaysInMonth : 0;
 
   return (
     <div className="space-y-2.5">
@@ -81,29 +97,48 @@ export const FinancialHealthBar: React.FC<FinancialHealthBarProps> = ({
         </div>
       )}
 
-      {/* Barra Compacta de Divisão da Renda */}
+      {/* Barra Compacta de Divisão da Renda & Ritmo Diário de Planejamento */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 px-3.5 py-3 shadow-2xs border border-slate-200/80 dark:border-slate-800">
-        <div className="flex items-center justify-between gap-2 mb-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
           <div className="flex items-center gap-1.5">
             <Activity className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-              Divisão da Renda no Mês
+              Planejamento & Divisão da Renda
             </span>
+            {effectiveIncome > 0 && (
+              <span className="hidden sm:inline-block text-[11px] px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 font-semibold">
+                Ritmo seguro: {formatCurrency(safeDaily, hideValues)}/dia
+              </span>
+            )}
           </div>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            Comprometido:{' '}
-            <strong
-              className={
-                commitmentRate > 90
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : commitmentRate > 75
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-emerald-600 dark:text-emerald-400'
-              }
-            >
-              {commitmentRate}%
-            </strong>
-          </span>
+
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Comprometido:{' '}
+              <strong
+                className={
+                  commitmentRate > 90
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : commitmentRate > 75
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }
+              >
+                {commitmentRate}%
+              </strong>
+            </span>
+
+            {onOpenPlanning && (
+              <button
+                type="button"
+                onClick={onOpenPlanning}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+              >
+                <Compass className="w-3 h-3" />
+                <span>Planejar</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Barra empilhada fina */}

@@ -8,8 +8,13 @@ import {
   CardInvoice,
   SavingsGoal,
   CalendarReminder,
+  PlanningConfig,
 } from '../types/finance';
-import { buildInitialData, DEFAULT_CATEGORIES } from '../data/initialData';
+import {
+  buildInitialData,
+  DEFAULT_CATEGORIES,
+  DEFAULT_PLANNING_CONFIG,
+} from '../data/initialData';
 
 const STORAGE_KEY = 'meu_financeiro_state_v3_zero';
 const LEGACY_KEYS = ['meu_financeiro_state_v1', 'meu_financeiro_state_v2'];
@@ -77,7 +82,6 @@ export function getSupabaseClient(config?: SupabaseConfig): SupabaseClient | nul
 
 export function loadLocalState(): FinanceState {
   try {
-    // Remove dados antigos de demonstração para garantir início do zero
     for (const oldKey of LEGACY_KEYS) {
       localStorage.removeItem(oldKey);
     }
@@ -95,6 +99,10 @@ export function loadLocalState(): FinanceState {
         cardInvoices: parsed.cardInvoices || [],
         savingsGoals: parsed.savingsGoals || [],
         calendarReminders: parsed.calendarReminders || [],
+        planningConfig: {
+          ...DEFAULT_PLANNING_CONFIG,
+          ...(parsed.planningConfig || {}),
+        },
       };
     }
   } catch {
@@ -117,26 +125,32 @@ export async function fetchFromSupabase(
   client: SupabaseClient
 ): Promise<{ data: FinanceState | null; error: string | null }> {
   try {
-    const [catRes, txRes, cardRes, invRes, goalRes, remRes] = await Promise.all([
-      client
-        .from('fin_categories')
-        .select('*')
-        .order('created_at', { ascending: true }),
-      client
-        .from('fin_transactions')
-        .select('*')
-        .order('date', { ascending: false }),
-      client
-        .from('fin_credit_cards')
-        .select('*')
-        .order('due_day', { ascending: true }),
-      client.from('fin_card_invoices').select('*'),
-      client.from('fin_savings_goals').select('*'),
-      client
-        .from('fin_calendar_reminders')
-        .select('*')
-        .order('due_date', { ascending: true }),
-    ]);
+    const [catRes, txRes, cardRes, invRes, goalRes, remRes, settingsRes] =
+      await Promise.all([
+        client
+          .from('fin_categories')
+          .select('*')
+          .order('created_at', { ascending: true }),
+        client
+          .from('fin_transactions')
+          .select('*')
+          .order('date', { ascending: false }),
+        client
+          .from('fin_credit_cards')
+          .select('*')
+          .order('due_day', { ascending: true }),
+        client.from('fin_card_invoices').select('*'),
+        client.from('fin_savings_goals').select('*'),
+        client
+          .from('fin_calendar_reminders')
+          .select('*')
+          .order('due_date', { ascending: true }),
+        client
+          .from('fin_app_settings')
+          .select('*')
+          .eq('id', 'default')
+          .maybeSingle(),
+      ]);
 
     const firstError =
       catRes.error ||
@@ -153,6 +167,33 @@ export async function fetchFromSupabase(
       ...c,
       monthly_limit: Number(c.monthly_limit || 0),
     }));
+
+    const remoteSettings = settingsRes.data as
+      | (Partial<PlanningConfig> & { id?: string })
+      | null;
+
+    const planningConfig: PlanningConfig = {
+      planned_income: Number(
+        remoteSettings?.planned_income ?? DEFAULT_PLANNING_CONFIG.planned_income
+      ),
+      essential_pct: Number(
+        remoteSettings?.essential_pct ?? DEFAULT_PLANNING_CONFIG.essential_pct
+      ),
+      lifestyle_pct: Number(
+        remoteSettings?.lifestyle_pct ?? DEFAULT_PLANNING_CONFIG.lifestyle_pct
+      ),
+      savings_pct: Number(
+        remoteSettings?.savings_pct ?? DEFAULT_PLANNING_CONFIG.savings_pct
+      ),
+      emergency_months: Number(
+        remoteSettings?.emergency_months ??
+          DEFAULT_PLANNING_CONFIG.emergency_months
+      ),
+      monthly_savings_target: Number(
+        remoteSettings?.monthly_savings_target ??
+          DEFAULT_PLANNING_CONFIG.monthly_savings_target
+      ),
+    };
 
     return {
       data: {
@@ -182,6 +223,7 @@ export async function fetchFromSupabase(
           amount: Number(r.amount || 0),
           reminder_minutes: Number(r.reminder_minutes || 1440),
         })),
+        planningConfig,
       },
       error: null,
     };
@@ -223,6 +265,20 @@ export async function pushStateToSupabase(
 ): Promise<{ ok: boolean; error: string | null }> {
   try {
     lastLocalPushTimestamp = Date.now();
+
+    // 0. Upsert configurações de Planejamento Financeiro
+    if (state.planningConfig) {
+      await client.from('fin_app_settings').upsert({
+        id: 'default',
+        planned_income: state.planningConfig.planned_income,
+        essential_pct: state.planningConfig.essential_pct,
+        lifestyle_pct: state.planningConfig.lifestyle_pct,
+        savings_pct: state.planningConfig.savings_pct,
+        emergency_months: state.planningConfig.emergency_months,
+        monthly_savings_target: state.planningConfig.monthly_savings_target,
+        updated_at: new Date().toISOString(),
+      });
+    }
 
     // 1. Upsert categorias e cartões primeiro (pais de FKs)
     if (state.categories.length > 0) {
@@ -326,7 +382,7 @@ export async function pushStateToSupabase(
       if (error) return { ok: false, error: `Lembretes: ${error.message}` };
     }
 
-    // 3. Remover linhas excluídas (em ordem reversa de FK para evitar conflito)
+    // 3. Remover linhas excluídas
     await deleteRemovedRows(
       client,
       'fin_calendar_reminders',
@@ -371,6 +427,7 @@ export function subscribeToRealtimeSync(
   onRemoteChange: () => void
 ): () => void {
   const tables = [
+    'fin_app_settings',
     'fin_categories',
     'fin_transactions',
     'fin_credit_cards',

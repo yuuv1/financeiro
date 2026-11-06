@@ -80,6 +80,15 @@ export interface CalendarReminder {
   notes?: string | null;
 }
 
+export interface PlanningConfig {
+  planned_income: number; // Renda mensal planejada (0 = usa as entradas do mês automaticamente)
+  essential_pct: number; // % ideal para Essenciais/Fixos (ex: 50)
+  lifestyle_pct: number; // % ideal para Estilo de Vida/Variáveis (ex: 30)
+  savings_pct: number; // % ideal para Futuro/Reserva/Caixinhas (ex: 20)
+  emergency_months: number; // Quantos meses de custo de vida quer ter de Reserva de Emergência (ex: 6)
+  monthly_savings_target: number; // Meta de aporte mensal em R$ (0 = usa savings_pct da renda)
+}
+
 export interface FinanceState {
   categories: Category[];
   transactions: Transaction[];
@@ -87,6 +96,7 @@ export interface FinanceState {
   cardInvoices: CardInvoice[];
   savingsGoals: SavingsGoal[];
   calendarReminders: CalendarReminder[];
+  planningConfig: PlanningConfig;
 }
 
 export interface SupabaseConfig {
