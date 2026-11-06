@@ -284,6 +284,9 @@ export async function pushStateToSupabase(
           is_recurring: t.is_recurring,
           notes: t.notes || null,
           calendar_event_id: t.calendar_event_id || null,
+          external_id: t.external_id || null,
+          payment_method: t.payment_method || null,
+          merchant: t.merchant || null,
         }))
       );
       if (error) return { ok: false, error: `Lançamentos: ${error.message}` };
