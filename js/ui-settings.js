@@ -598,6 +598,9 @@
     renderCategories();
     renderRecurringRevenues();
     renderCloseMonthCard();
+    if (window.CashFlow.pwa && window.CashFlow.pwa.renderCard) {
+      window.CashFlow.pwa.renderCard();
+    }
   }
 
   function paletteHandler(color) {

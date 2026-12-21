@@ -2018,3 +2018,49 @@ body { min-height: 100vh; min-height: 100dvh; }
   .report-legend { grid-template-columns: 1fr; }
   .cf-card__name { font-size: 14px; }
 }
+
+/* ============================================================================
+   ETAPA 07 — PWA (instalação, selo offline e banner)
+   ============================================================================ */
+.offline-badge {
+  background: var(--accent); color: var(--text-inverse);
+  font-size: 12px; font-weight: 600; text-align: center;
+  padding: calc(6px + env(safe-area-inset-top)) 12px 6px;
+}
+.offline-badge[hidden] { display: none; }
+
+.pwa-pill {
+  display: inline-flex; align-items: center;
+  padding: 4px 12px; border-radius: var(--radius-pill);
+  background: #DAF6E7; color: #14532D;
+  font-size: 11.5px; font-weight: 700; white-space: nowrap;
+}
+.pwa-pill[hidden] { display: none; }
+
+.pwa-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 10px; }
+.pwa-actions .btn { min-height: 44px; }
+.pwa-hint { font-size: 12.5px; color: var(--text-muted); line-height: 1.6; margin: 0; }
+
+.pwa-ios-steps p { font-size: 13.5px; line-height: 1.7; margin: 0 0 10px; color: var(--text-secondary); }
+.pwa-ios-steps strong { color: var(--text-primary); }
+
+.pwa-banner {
+  position: fixed; left: 12px; right: 12px;
+  bottom: calc(74px + env(safe-area-inset-bottom));
+  z-index: 300;
+  display: flex; align-items: center; gap: 10px;
+  background: var(--bg-surface); border: 1px solid var(--border);
+  border-radius: 14px; padding: 10px 12px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, .16);
+}
+.pwa-banner__text { flex: 1; font-size: 12.5px; font-weight: 600; color: var(--text-primary); line-height: 1.5; }
+.pwa-banner__close {
+  border: 0; background: none; cursor: pointer;
+  font-size: 20px; line-height: 1; color: var(--text-muted);
+  min-width: 44px; min-height: 44px;
+}
+@media (min-width: 901px) {
+  .pwa-banner { display: none; }
+}
+
+.toast--pwa-update .toast__undo-btn { margin-left: 12px; }

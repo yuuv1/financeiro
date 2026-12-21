@@ -139,6 +139,28 @@
     }
   }
 
+  /**
+   * Preferências pequenas de UI fora do modelo de dados (ex.: dispensa do
+   * banner de instalação do PWA). Mantém TODO o localStorage neste arquivo.
+   */
+  function getMeta(key) {
+    try {
+      var raw = window.localStorage.getItem(STORAGE_KEY + ":meta:" + key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setMeta(key, value) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY + ":meta:" + key, JSON.stringify(value));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   /** Baixa um arquivo de texto no navegador (backup .json / .csv). */
   function downloadFile(filename, text, mime) {
     var blob = new Blob([text], { type: (mime || "application/json") + ";charset=utf-8" });
@@ -168,6 +190,8 @@
     summarize: summarize,
     resetAll: resetAll,
     downloadFile: downloadFile,
-    downloadBlob: downloadBlob
+    downloadBlob: downloadBlob,
+    getMeta: getMeta,
+    setMeta: setMeta
   };
 })();

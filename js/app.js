@@ -407,6 +407,37 @@
     }).sort();
   }
 
+  /** Atalhos do PWA (manifest shortcuts): ?action=new-expense e ?tab=... */
+  function handleStartParams() {
+    var params;
+    try {
+      params = new URLSearchParams(window.location.search || "");
+    } catch (e) {
+      return;
+    }
+    var tab = params.get("tab");
+    if (tab) {
+      var map = {
+        cashflow: "fluxo", fluxo: "fluxo",
+        home: "inicio", inicio: "inicio",
+        recurring: "recorrentes", recorrentes: "recorrentes",
+        reports: "relatorios", relatorios: "relatorios",
+        settings: "configuracoes", configuracoes: "configuracoes"
+      };
+      if (map[tab]) switchTab(map[tab]);
+    }
+    var action = params.get("action");
+    if (action === "new-expense") {
+      window.CashFlow.modals.openExpenseEditor(null, activeKey());
+    }
+    // Limpa a URL para não reabrir o atalho ao recarregar a página.
+    try {
+      if ((tab || action) && window.history.replaceState) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+      }
+    } catch (e) { /* file:// */ }
+  }
+
   function init() {
     var saved = storage.loadAll();
     db = saved ? S.normalizeState(saved) : S.createEmptyState();
@@ -424,6 +455,9 @@
     window.CashFlow.uiDashboard.bind(function () { return ctx; });
     window.CashFlow.uiCashflow.bind(function () { return ctx; });
     window.CashFlow.uiReports.bind(function () { return ctx; });
+    if (window.CashFlow.pwa && window.CashFlow.pwa.bind) {
+      window.CashFlow.pwa.bind(function () { return ctx; });
+    }
     bindEvents();
 
     if (window.CashFlow.uiDashboard) {
@@ -435,6 +469,7 @@
     if (TAB_NAMES.indexOf(hash) >= 0) initialTab = hash;
     switchTab(initialTab);
     refresh();
+    handleStartParams();
 
     if (autoClosed.length === 1) {
       toast("Mês " + S.monthLabelShort(autoClosed[0]) +
