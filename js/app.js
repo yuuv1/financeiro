@@ -41,17 +41,17 @@
     refresh();
   }
 
-  /** Garante mês ativo criado, fechamento automático e receitas padrão. */
+  /** Garante mês ativo criado, fechamento automático e geração recorrente. */
   function prepareActiveMonth() {
     S.applyAutoClose(db);
     S.ensureMonth(db, activeKey());
-    S.generateRecurringRevenues(db, activeKey());
+    S.generateAllRecurring(db, activeKey());
   }
 
   function prepareTimelineMonth(key) {
     S.applyAutoClose(db);
     S.ensureMonth(db, key);
-    S.generateRecurringRevenues(db, key);
+    S.generateAllRecurring(db, key);
     save();
   }
 
@@ -240,6 +240,7 @@
     if (!db) return;
     updatePrivacyUI();
     if (window.CashFlow.uiDashboard) window.CashFlow.uiDashboard.render(ctx);
+    if (window.CashFlow.uiRecurring) window.CashFlow.uiRecurring.render(ctx);
     if (window.CashFlow.uiSettings) window.CashFlow.uiSettings.render(ctx);
     updateNotificationsBadge();
     var label = $("monthPickerLabel");
@@ -344,13 +345,29 @@
   }
 
   /* ------------------------------------------------------------------ Init */
+  /** Meses passados abertos COM dados, antes do fechamento automático. */
+  function openPastMonthsWithData() {
+    var current = S.currentMonthKey();
+    return Object.keys(db.months).filter(function (key) {
+      var m = db.months[key];
+      return m && m.status === "open" && key < current &&
+        ((m.revenues || []).length > 0 || (m.expenses || []).length > 0);
+    }).sort();
+  }
+
   function init() {
     var saved = storage.loadAll();
     db = saved ? S.normalizeState(saved) : S.createEmptyState();
+    var pastWithData = db.settings.autoCloseMonth ? openPastMonthsWithData() : [];
     prepareActiveMonth();
     save();
+    var autoClosed = pastWithData.filter(function (key) {
+      var m = S.getMonth(db, key);
+      return m && m.status === "closed";
+    });
 
     window.CashFlow.uiSettings.bind(function () { return ctx; });
+    window.CashFlow.uiRecurring.bind(function () { return ctx; });
     window.CashFlow.modals.bind(function () { return ctx; });
     window.CashFlow.uiDashboard.bind(function () { return ctx; });
     bindEvents();
@@ -364,6 +381,13 @@
     if (TAB_NAMES.indexOf(hash) >= 0) initialTab = hash;
     switchTab(initialTab);
     refresh();
+
+    if (autoClosed.length === 1) {
+      toast("Mês " + S.monthLabelShort(autoClosed[0]) +
+        " fechado automaticamente. Saldo Economizado atualizado.", "ok");
+    } else if (autoClosed.length > 1) {
+      toast(autoClosed.length + " meses fechados automaticamente. Saldo Economizado atualizado.", "ok");
+    }
   }
 
   if (document.readyState === "loading") {

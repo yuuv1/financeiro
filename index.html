@@ -190,7 +190,12 @@
             <div class="panel-card__head">
               <h2 class="card-title">Despesas Recorrentes</h2>
               <div class="panel-card__tools">
-                <button class="btn btn-secondary btn-sm" id="btnAddRecurringExpense">+ Adicionar</button>
+                <span class="menu-wrap" id="quickAddWrap">
+                  <button class="btn btn-secondary btn-sm" id="btnAddRecurringExpense">Adicionar Rápido
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="dropdown-menu" id="quickAddMenu" hidden><!-- via js/ui-dashboard.js --></div>
+                </span>
                 <button class="btn btn-secondary btn-sm" id="btnRepeatPrevMonth" disabled>
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
                   Repetir Mês Anterior
@@ -216,14 +221,14 @@
               </div>
             </div>
             <div class="timeline">
-              <div class="timeline__labels"><span>01</span><span>05</span><span>10</span><span>15</span><span>20</span><span>25</span><span>30</span></div>
+              <div class="timeline__labels" id="timelineLabels"></div>
               <div class="timeline__body" id="timelineBody"><!-- preenchido via js/app.js --></div>
             </div>
           </section>
         </div>
       </section>
 
-      <!-- ============================ RECORRENTES (Etapa 03) ============================ -->
+      <!-- ============================ RECORRENTES ============================ -->
       <section class="tab-panel" data-panel="recorrentes" hidden>
         <div class="page-head">
           <div class="page-head__left">
@@ -231,18 +236,57 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
             </button>
             <div>
-              <h1 class="page-title">Recorrentes</h1>
-              <p class="page-subtitle">Despesas e receitas que se repetem todo mês</p>
+              <h1 class="page-title">Recorrentes e Parcelamentos</h1>
+              <p class="page-subtitle">Gerencie contas fixas mensais e compras parceladas automáticas</p>
             </div>
           </div>
-        </div>
-        <div class="card placeholder-card">
-          <div class="placeholder-card__icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+          <div class="page-head__actions">
+            <button class="btn btn-secondary" id="btnNewFixed">+ Nova Fixa</button>
+            <button class="btn btn-primary" id="btnNewInstallmentTab">+ Novo Parcelamento</button>
           </div>
-          <h2>Recorrentes</h2>
-          <p>Esta aba será implementada na Etapa 03.</p>
         </div>
+
+        <div class="recurring-grid">
+          <section class="card settings-card">
+            <div class="settings-card__head">
+              <div>
+                <h2 class="card-title">Contas Fixas Mensais</h2>
+                <p class="card-subtitle">Repetidas automaticamente a cada novo mês</p>
+              </div>
+              <span class="total-pill" id="fixedExpensesTotal">R$ 0,00/mês</span>
+            </div>
+            <div class="fixed-table-head" aria-hidden="true">
+              <span>Categoria/Nome</span><span>Vencimento</span><span>Valor</span><span>Status</span><span>Ações</span>
+            </div>
+            <div id="fixedExpensesList"><!-- via js/ui-recurring.js --></div>
+
+            <div class="recur-quick-head">
+              <h3 class="card-title" style="font-size:14px;">Receitas Fixas</h3>
+              <button class="btn btn-secondary btn-sm" id="btnConfigFromRecurring">Gerenciar em Configurações</button>
+            </div>
+            <div id="fixedRevenuesList"><!-- via js/ui-recurring.js --></div>
+          </section>
+
+          <section class="card settings-card">
+            <div class="settings-card__head">
+              <div>
+                <h2 class="card-title">Compras Parceladas Ativas</h2>
+                <p class="card-subtitle">Lançamento automático nos próximos meses</p>
+              </div>
+              <span class="total-pill" id="installmentsTotal">R$ 0,00/mês</span>
+            </div>
+            <div id="installmentsList"><!-- via js/ui-recurring.js --></div>
+            <div id="finishedInstallmentsWrap"></div>
+          </section>
+        </div>
+
+        <section class="card commitment-card">
+          <div>
+            <h2 class="card-title" id="commitmentTitle">Compromisso Fixo Mensal Total: R$ 0,00/mês</h2>
+            <p class="card-subtitle">Ao editar uma conta fixa, você escolhe se altera apenas este mês ou também os próximos</p>
+          </div>
+          <p class="commitment-details" id="commitmentDetails">Contas Fixas: R$ 0,00 · Parcelas: R$ 0,00</p>
+        </section>
       </section>
 
       <!-- ============================ FLUXO DE CAIXA (Etapa 04) ============================ -->
@@ -411,6 +455,7 @@
   <script src="js/storage.js"></script>
   <script src="js/state.js"></script>
   <script src="js/blocks.js"></script>
+  <script src="js/ui-recurring.js"></script>
   <script src="js/modals.js"></script>
   <script src="js/ui-dashboard.js"></script>
   <script src="js/ui-settings.js"></script>

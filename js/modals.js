@@ -237,7 +237,9 @@
   function applyRecurringLink(expense, data, monthKey) {
     var dueDay = parseInt(String(data.dueDate || "").split("-")[2], 10) || 1;
     if (data.recurring) {
-      if (!expense.recurringId) {
+      var linkedExists = expense.recurringId &&
+        db().recurringExpenses.some(function (r) { return r.id === expense.recurringId; });
+      if (!linkedExists) {
         var id = S.uid("rec-exp");
         db().recurringExpenses.push({
           id: id, name: data.name, categoryId: data.categoryId, amount: data.amount,
@@ -279,22 +281,279 @@
     ctx.refresh();
   }
 
+  /* ------------------------------------------------- Escopo de edição (Et.03) */
+  function round2(v) { return Math.round(v * 100) / 100; }
+
+  function dueDayOf(iso) {
+    var d = parseInt(String(iso || "").split("-")[2], 10);
+    return isFinite(d) ? d : 1;
+  }
+
+  /** Campos do template (nome/categoria/valor/dia/obs) mudaram vs instância? */
+  function templateFieldsChanged(entry, exp) {
+    return entry.name !== exp.name ||
+      (entry.categoryId || null) !== (exp.categoryId || null) ||
+      entry.amount !== exp.amount ||
+      dueDayOf(entry.dueDate) !== dueDayOf(exp.dueDate) ||
+      (entry.notes || "") !== (exp.notes || "");
+  }
+
+  function assignEntry(exp, entry) {
+    exp.name = entry.name;
+    exp.categoryId = entry.categoryId;
+    exp.amount = entry.amount;
+    exp.dueDate = entry.dueDate;
+    exp.status = entry.status;
+    exp.paymentDate = entry.paymentDate;
+    exp.notes = entry.notes;
+  }
+
+  function applyExpenseSave(exp, entry, monthKey, scope) {
+    var wasRecurringId = exp.recurringId;
+    assignEntry(exp, entry);
+
+    // Desligou a recorrência nesta despesa
+    if (wasRecurringId && !entry.recurring) {
+      var m = S.ensureMonth(db(), monthKey);
+      if (!Array.isArray(m.skippedRecurringIds)) m.skippedRecurringIds = [];
+      if (m.skippedRecurringIds.indexOf(wasRecurringId) < 0) m.skippedRecurringIds.push(wasRecurringId);
+      exp.recurringId = null;
+      if (scope === "next") {
+        Object.keys(db().months).forEach(function (key) {
+          var month = db().months[key];
+          if (!month || month.status !== "open" || key <= monthKey) return;
+          month.expenses = (month.expenses || []).filter(function (e) { return e.recurringId !== wasRecurringId; });
+        });
+        db().recurringExpenses = db().recurringExpenses.filter(function (t) { return t.id !== wasRecurringId; });
+      }
+      return;
+    }
+
+    // Parcelamento: escopos por parcela
+    if (exp.installmentPlanId) {
+      var plan = (db().installmentPlans || []).filter(function (p) { return p.id === exp.installmentPlanId; })[0];
+      if (!plan || !scope) return;
+      var dueDay = dueDayOf(entry.dueDate);
+      if (scope === "only") {
+        exp.isOverridden = true;
+        return;
+      }
+      if (scope === "next") {
+        var pastSum = 0;
+        for (var n = 1; n < exp.installmentNumber; n++) {
+          var found = null;
+          Object.keys(db().months).forEach(function (key) {
+            (db().months[key].expenses || []).forEach(function (e) {
+              if (e.installmentPlanId === plan.id && e.installmentNumber === n) found = e;
+            });
+          });
+          pastSum += found ? found.amount : S.installmentAmount(plan, n);
+        }
+        var remaining = plan.totalInstallments - exp.installmentNumber + 1;
+        plan.totalAmount = round2(pastSum + entry.amount * remaining);
+        plan.name = entry.name; plan.categoryId = entry.categoryId;
+        plan.dueDay = dueDay; plan.notes = entry.notes;
+        Object.keys(db().months).forEach(function (key) {
+          var month = db().months[key];
+          if (!month || month.status !== "open" || key < monthKey) return;
+          (month.expenses || []).forEach(function (e) {
+            if (e.installmentPlanId !== plan.id || e.installmentNumber < exp.installmentNumber) return;
+            e.name = entry.name; e.categoryId = entry.categoryId;
+            e.amount = entry.amount; e.notes = entry.notes;
+            e.dueDate = S.monthDateString(key, dueDay);
+            e.totalInstallments = plan.totalInstallments;
+            e.isOverridden = false;
+          });
+        });
+        return;
+      }
+      if (scope === "todo") {
+        plan.name = entry.name; plan.categoryId = entry.categoryId;
+        plan.dueDay = dueDay; plan.notes = entry.notes;
+        plan.totalAmount = round2(entry.amount * plan.totalInstallments);
+        Object.keys(db().months).forEach(function (key) {
+          var month = db().months[key];
+          if (!month || month.status !== "open") return;
+          (month.expenses || []).forEach(function (e) {
+            if (e.installmentPlanId !== plan.id) return;
+            e.name = entry.name; e.categoryId = entry.categoryId;
+            e.amount = S.installmentAmount(plan, e.installmentNumber);
+            e.dueDate = S.monthDateString(key, dueDay);
+            e.notes = entry.notes;
+            e.totalInstallments = plan.totalInstallments;
+            e.isOverridden = false;
+          });
+        });
+      }
+      return;
+    }
+
+    // Despesa fixa: escopos por mês
+    if (exp.recurringId) {
+      if (scope === "only") {
+        exp.isOverridden = true;
+      } else if (scope === "next") {
+        var template = (db().recurringExpenses || []).filter(function (t) { return t.id === exp.recurringId; })[0];
+        if (template) {
+          template.name = entry.name;
+          template.categoryId = entry.categoryId;
+          template.amount = entry.amount;
+          template.dayOfMonth = dueDayOf(entry.dueDate);
+          template.notes = entry.notes;
+          template.active = true;
+          S.syncRecurringInstances(db(), template, monthKey, true);
+        }
+      }
+    }
+  }
+
+  /** Exclusão com escopo. Retorna snapshot do db ANTES da alteração (undo). */
+  function applyScopedExpenseDelete(exp, monthKey, scope) {
+    var snapshot = clone(db());
+    var month = S.ensureMonth(db(), monthKey);
+
+    function removeFromMonth(m) {
+      m.expenses = (m.expenses || []).filter(function (e) { return e.id !== exp.id; });
+    }
+
+    if (exp.recurringId) {
+      var rid = exp.recurringId;
+      if (scope === "only") {
+        removeFromMonth(month);
+        if (!Array.isArray(month.skippedRecurringIds)) month.skippedRecurringIds = [];
+        if (month.skippedRecurringIds.indexOf(rid) < 0) month.skippedRecurringIds.push(rid);
+      } else if (scope === "next") {
+        Object.keys(db().months).forEach(function (key) {
+          var m = db().months[key];
+          if (!m || m.status !== "open" || key < monthKey) return;
+          m.expenses = (m.expenses || []).filter(function (e) { return e.recurringId !== rid; });
+          if (!Array.isArray(m.skippedRecurringIds)) m.skippedRecurringIds = [];
+          if (m.skippedRecurringIds.indexOf(rid) < 0) m.skippedRecurringIds.push(rid);
+        });
+        db().recurringExpenses = db().recurringExpenses.filter(function (t) { return t.id !== rid; });
+      }
+      return snapshot;
+    }
+
+    if (exp.installmentPlanId) {
+      var planId = exp.installmentPlanId;
+      var number = exp.installmentNumber;
+      var plan = (db().installmentPlans || []).filter(function (p) { return p.id === planId; })[0];
+      if (scope === "only") {
+        removeFromMonth(month);
+        if (!Array.isArray(month.skippedInstallmentNumbers)) month.skippedInstallmentNumbers = [];
+        if (month.skippedInstallmentNumbers.indexOf(number) < 0) month.skippedInstallmentNumbers.push(number);
+      } else if (scope === "next") {
+        if (plan) plan.activeUntilNumber = Math.max(0, number - 1);
+        Object.keys(db().months).forEach(function (key) {
+          var m = db().months[key];
+          if (!m || m.status !== "open") return;
+          var removedNumbers = [];
+          m.expenses = (m.expenses || []).filter(function (e) {
+            if (e.installmentPlanId === planId && e.installmentNumber >= number) {
+              removedNumbers.push(e.installmentNumber);
+              return false;
+            }
+            return true;
+          });
+          if (!Array.isArray(m.skippedInstallmentNumbers)) m.skippedInstallmentNumbers = [];
+          removedNumbers.forEach(function (num) {
+            if (m.skippedInstallmentNumbers.indexOf(num) < 0) m.skippedInstallmentNumbers.push(num);
+          });
+        });
+      } else if (scope === "todo") {
+        Object.keys(db().months).forEach(function (key) {
+          var m = db().months[key];
+          if (!m || m.status !== "open") return;
+          m.expenses = (m.expenses || []).filter(function (e) { return e.installmentPlanId !== planId; });
+        });
+        db().installmentPlans = db().installmentPlans.filter(function (p) { return p.id !== planId; });
+      }
+      return snapshot;
+    }
+
+    removeFromMonth(month);
+    return snapshot;
+  }
+
+  /** Modal obrigatório de escopo. Resolve a opção escolhida ou null. */
+  function openScopeModal(opts) {
+    return new Promise(function (resolve) {
+      var settled = false;
+      function done(value) {
+        if (settled) return;
+        settled = true;
+        closeModalSafe();
+        resolve(value);
+      }
+      function closeModalSafe() {
+        var cb = null;
+        if (typeof ctx.closeModal === "function") ctx.closeModal();
+        void cb;
+      }
+      var optionsHtml = opts.options.map(function (opt, i) {
+        return '<label class="scope-option' + (i === 0 ? " is-selected" : "") + '">' +
+          '<input type="radio" name="scopeOpt" value="' + opt.value + '"' + (i === 0 ? " checked" : "") + " />" +
+          "<span><strong>" + S.escapeHtml(opt.label) + "</strong><small>" +
+            S.escapeHtml(opt.desc || "") + "</small></span></label>";
+      }).join("");
+      var html =
+        '<div class="modal-card__head">' +
+          '<div><h2 class="modal-card__title">' + S.escapeHtml(opts.title || "Aplicar alteração:") + "</h2>" +
+          (opts.body ? '<p class="modal-card__sub">' + opts.body + "</p>" : "") +
+        "</div>" +
+        '<button class="row-icon-btn" id="scopeCloseBtn" aria-label="Fechar" style="position:absolute;top:14px;right:14px;">' + ICON_X + "</button>" +
+        '<div class="scope-options" id="scopeOptions" style="margin-top:16px;">' + optionsHtml + "</div>" +
+        '<div class="modal-card__actions">' +
+          '<button class="btn btn-secondary" id="scopeCancelBtn">Cancelar</button>' +
+          '<button class="btn btn-primary" id="scopeConfirmBtn">' + S.escapeHtml(opts.confirmText || "Aplicar alteração") + "</button>" +
+        "</div>";
+      ctx.openModal(html, {
+        onClose: function () { if (!settled) { settled = true; resolve(null); } }
+      });
+      var box = $("scopeOptions");
+      box.addEventListener("click", function (event) {
+        var label = event.target.closest(".scope-option");
+        if (!label) return;
+        box.querySelectorAll(".scope-option").forEach(function (el) { el.classList.remove("is-selected"); });
+        label.classList.add("is-selected");
+        var radio = label.querySelector("input[type=radio]");
+        if (radio) { radio.checked = true; }
+      });
+      $("scopeConfirmBtn").addEventListener("click", function () {
+        var checked = box.querySelector("input[name=scopeOpt]:checked");
+        done(checked ? checked.value : opts.options[0].value);
+      });
+      $("scopeCancelBtn").addEventListener("click", function () { done(null); });
+      var closeBtn = $("scopeCloseBtn");
+      if (closeBtn) closeBtn.addEventListener("click", function () { done(null); });
+    });
+  }
+
   /* ------------------------------------------------------ Popup da despesa */
   function openExpenseEditor(expenseOrId, monthKey) {
     var data = db();
     monthKey = monthKey || data.settings.activeMonth;
     S.ensureMonth(data, monthKey);
     var exp = null;
-    if (typeof expenseOrId === "string") exp = findExpense(monthKey, expenseOrId);
-    else if (expenseOrId) exp = expenseOrId;
-    var isCreate = !exp;
-    var cat = exp ? S.categoryById(data, exp.categoryId) : S.NO_CATEGORY;
+    var displayExp = null;
+    if (typeof expenseOrId === "string") {
+      exp = findExpense(monthKey, expenseOrId);
+      displayExp = exp;
+    } else if (expenseOrId) {
+      // Objeto temporário (ex.: reabrir após cancelar o escopo): os campos
+      // vêm dele, mas as alterações são aplicadas na despesa real do banco.
+      displayExp = expenseOrId;
+      exp = (expenseOrId.id ? findExpense(monthKey, expenseOrId.id) : null) || expenseOrId;
+    }
+    var isCreate = !displayExp;
+    var cat = displayExp ? S.categoryById(data, displayExp.categoryId) : S.NO_CATEGORY;
     var revenue = S.monthTotalsByKey(data, monthKey).revenues;
 
     var subtitle = isCreate
       ? "Nova despesa em " + S.monthLabelLong(monthKey)
-      : money(exp.amount) + " · Ocupa " +
-        (revenue > 0 ? S.fmtPercent(S.safePercent(exp.amount, revenue)) : "—") +
+      : money(displayExp.amount) + " · Ocupa " +
+        (revenue > 0 ? S.fmtPercent(S.safePercent(displayExp.amount, revenue)) : "—") +
         " da receita total (" + money(revenue) + ")";
 
     var html =
@@ -303,47 +562,87 @@
           S.escapeHtml(cat.name) + "</span>" +
         '<div class="popup-title-wrap">' +
           '<h2 class="modal-card__title">' +
-            (isCreate ? "Nova Despesa" : "Detalhes da Despesa: " + S.escapeHtml(exp.name)) + "</h2>" +
+            (isCreate ? "Nova Despesa" : "Detalhes da Despesa: " + S.escapeHtml(displayExp.name)) + "</h2>" +
           '<p class="modal-card__sub">' + subtitle + "</p>" +
         "</div>" +
         '<button class="row-icon-btn" data-modal-close aria-label="Fechar">' + ICON_X + "</button>" +
       "</div>" +
       closedWarningHTML(monthKey) +
-      expenseEditorHTML("expPop", exp, monthKey, { showDelete: !isCreate });
+      expenseEditorHTML("expPop", displayExp, monthKey, { showDelete: !isCreate });
 
     ctx.openModal(html, { wide: true });
 
     mountExpenseEditor("expPop", monthKey, {
       onSave: function (entry) {
-        confirmIfClosed(monthKey).then(function (ok) {
-          if (!ok) return;
+        if (isCreate) {
           var month = S.ensureMonth(db(), monthKey);
-          if (isCreate) {
-            var created = {
-              id: S.uid("exp"), name: entry.name, categoryId: entry.categoryId,
-              amount: entry.amount, dueDate: entry.dueDate, status: entry.status,
-              paymentDate: entry.paymentDate, notes: entry.notes, recurringId: null,
-              installmentPlanId: null, installmentNumber: null, totalInstallments: null,
-              isOverridden: false
-            };
-            month.expenses.push(created);
-            applyRecurringLink(created, entry, monthKey);
-            ctx.save();
-            ctx.closeModal();
-            ctx.toast("Despesa \"" + entry.name + "\" adicionada.", "ok");
-          } else {
-            exp.name = entry.name;
-            exp.categoryId = entry.categoryId;
-            exp.amount = entry.amount;
-            exp.dueDate = entry.dueDate;
-            exp.status = entry.status;
-            exp.paymentDate = entry.paymentDate;
-            exp.notes = entry.notes;
-            applyRecurringLink(exp, entry, monthKey);
-            ctx.save();
-            ctx.closeModal();
-            ctx.toast("Despesa atualizada.", "ok");
+          var created = {
+            id: S.uid("exp"), name: entry.name, categoryId: entry.categoryId,
+            amount: entry.amount, dueDate: entry.dueDate, status: entry.status,
+            paymentDate: entry.paymentDate, notes: entry.notes, recurringId: null,
+            installmentPlanId: null, installmentNumber: null, totalInstallments: null,
+            isOverridden: false
+          };
+          month.expenses.push(created);
+          applyRecurringLink(created, entry, monthKey);
+          ctx.save();
+          ctx.closeModal();
+          ctx.toast("Despesa \"" + entry.name + "\" adicionada.", "ok");
+          ctx.refresh();
+          return;
+        }
+
+        var isRecurring = !!exp.recurringId;
+        var isInstallment = !!exp.installmentPlanId;
+        var needsScope = (isRecurring || isInstallment) &&
+          (templateFieldsChanged(entry, exp) || (isRecurring && !entry.recurring));
+
+        if (!needsScope) {
+          applyExpenseSave(exp, entry, monthKey, null);
+          applyRecurringLink(exp, entry, monthKey);
+          ctx.save();
+          ctx.closeModal();
+          ctx.toast("Despesa atualizada.", "ok");
+          ctx.refresh();
+          return;
+        }
+
+        var scopeOptions = isInstallment ? [
+          { value: "only", label: "Só esta parcela", desc: "Altera apenas a parcela " + exp.installmentNumber + " de " + exp.totalInstallments + ". As demais parcelas continuam como estão." },
+          { value: "next", label: "Esta e as próximas", desc: "Atualiza esta e as parcelas futuras em meses abertos." },
+          { value: "todo", label: "Todo o parcelamento", desc: "Recalcula todas as parcelas do plano em meses abertos." }
+        ] : [
+          { value: "only", label: "Só neste mês", desc: "Altera apenas o lançamento de " + S.monthLabelLong(monthKey) + ". A conta fixa continua como está." },
+          { value: "next", label: "Neste e nos próximos meses", desc: "Atualiza a conta fixa e os lançamentos futuros em meses abertos." }
+        ];
+
+        openScopeModal({
+          title: "Aplicar alteração:",
+          body: "\"" + S.escapeHtml(exp.name) + "\" já foi lançado como " +
+            (isInstallment ? "parcela " + exp.installmentNumber + " de " + exp.totalInstallments : "conta fixa") +
+            ". Como aplicar?",
+          options: scopeOptions,
+          confirmText: "Aplicar alteração"
+        }).then(function (scope) {
+          if (!scope) {
+            // Reabre o editor com os valores digitados preservados.
+            var temp = Object.assign({}, exp, {
+              name: entry.name, categoryId: entry.categoryId, amount: entry.amount,
+              dueDate: entry.dueDate, status: entry.status,
+              paymentDate: entry.paymentDate, notes: entry.notes,
+              recurringId: entry.recurring ? (exp.recurringId || "pending-link") : null
+            });
+            openExpenseEditor(temp, monthKey);
+            return;
           }
+          applyExpenseSave(exp, entry, monthKey, scope);
+          if (!exp.installmentPlanId && scope !== "only") applyRecurringLink(exp, entry, monthKey);
+          ctx.save();
+          ctx.closeModal();
+          ctx.toast(isInstallment
+            ? (scope === "only" ? "Parcela atualizada (só esta)." :
+               scope === "todo" ? "Parcelamento atualizado por completo." : "Parcela e próximas atualizadas.")
+            : (scope === "only" ? "Alteração aplicada só neste mês." : "Conta fixa atualizada nos próximos meses."), "ok");
           ctx.refresh();
         });
       },
@@ -355,7 +654,37 @@
           confirmText: "Excluir despesa",
           danger: true
         }).then(function (ok) {
-          if (ok) deleteExpenseWithUndo(monthKey, exp.id);
+          if (!ok) return;
+          if (!exp.recurringId && !exp.installmentPlanId) {
+            deleteExpenseWithUndo(monthKey, exp.id);
+            return;
+          }
+          var isInstallment = !!exp.installmentPlanId;
+          openScopeModal({
+            title: "Aplicar alteração:",
+            body: "Como deseja excluir esta despesa?",
+            options: isInstallment ? [
+              { value: "only", label: "Só esta parcela", desc: "Remove apenas a parcela " + exp.installmentNumber + ". As próximas continuam." },
+              { value: "next", label: "Esta e as próximas", desc: "Remove esta e as próximas parcelas em meses abertos." },
+              { value: "todo", label: "Todo o parcelamento", desc: "Exclui o plano e todas as parcelas em meses abertos." }
+            ] : [
+              { value: "only", label: "Só neste mês", desc: "Remove o lançamento de " + S.monthLabelLong(monthKey) + ". A conta fixa continua nos próximos meses." },
+              { value: "next", label: "Neste e nos próximos meses", desc: "Remove este e os próximos lançamentos e exclui a conta fixa." }
+            ],
+            confirmText: "Excluir"
+          }).then(function (scope) {
+            if (!scope) return;
+            var snapshot = applyScopedExpenseDelete(exp, monthKey, scope);
+            if (ctx.getSelectedExpenseId && ctx.getSelectedExpenseId() === exp.id && ctx.setSelectedExpense) {
+              ctx.setSelectedExpense(null);
+            }
+            ctx.save();
+            ctx.closeModal();
+            ctx.toastUndo("Despesa excluída.", function () {
+              ctx.replaceData(clone(snapshot));
+            });
+            ctx.refresh();
+          });
         });
       }
     });
@@ -575,12 +904,17 @@
       '<div class="tx-tabs" role="tablist">' +
         '<button type="button" class="tx-tab is-active" data-tx-tab="expense">Despesa</button>' +
         '<button type="button" class="tx-tab" data-tx-tab="revenue">Receita</button>' +
-        '<button type="button" class="tx-tab" data-tx-tab="installment" disabled title="Parcelamento chega na Etapa 03">Parcelamento <span class="tx-tab__soon">Etapa 03</span></button>' +
+        '<button type="button" class="tx-tab" data-tx-tab="installment">Parcelamento</button>' +
       "</div>" +
       '<div id="txExpensePanel">' + expenseEditorHTML("txExp", null, monthKey, { showDelete: false }) + "</div>" +
       closedWarningHTML(monthKey) +
       '<div id="txRevenuePanel" hidden style="margin-top:16px;">' +
-        revenueEditorHTML("txRev", null, monthKey, { showDelete: false }) + "</div>";
+        revenueEditorHTML("txRev", null, monthKey, { showDelete: false }) + "</div>" +
+      '<div id="txInstallmentPanel" hidden style="margin-top:16px;">' +
+        (window.CashFlow.uiRecurring
+          ? window.CashFlow.uiRecurring.buildInstallmentFormHTML("txInst", null)
+          : "") +
+      "</div>";
 
     ctx.openModal(html, { wide: true });
 
@@ -593,6 +927,8 @@
         var which = tab.getAttribute("data-tx-tab");
         $("txExpensePanel").hidden = which !== "expense";
         $("txRevenuePanel").hidden = which !== "revenue";
+        var instPanel = $("txInstallmentPanel");
+        if (instPanel) instPanel.hidden = which !== "installment";
       });
     });
 
@@ -635,6 +971,19 @@
         });
       }
     });
+
+    if (window.CashFlow.uiRecurring) {
+      window.CashFlow.uiRecurring.mountInstallmentForm("txInst", {
+        onSave: function (entry) {
+          var plan = window.CashFlow.uiRecurring.createInstallmentPlan(entry);
+          ctx.save();
+          ctx.closeModal();
+          ctx.toast("Parcelamento \"" + plan.name + "\" criado: " + plan.totalInstallments +
+            " parcelas.", "ok");
+          ctx.refresh();
+        }
+      });
+    }
 
     setTimeout(function () {
       var input = $("txExpName");

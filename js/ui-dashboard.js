@@ -392,10 +392,17 @@
   }
 
   /* ---------------------------------------------- Painel Despesas Recorrentes */
+  function prevMonthExpenses() {
+    var prev = S.getMonth(db(), S.addMonths(activeKey(), -1));
+    return prev ? prev.expenses : [];
+  }
+
   function renderRecurringExpensesPanel() {
     var body = $("recurringExpensesBody");
     var btnRepeat = $("btnRepeatPrevMonth");
     if (!body) return;
+
+    if (btnRepeat) btnRepeat.disabled = !prevMonthExpenses().length;
 
     if (!db().recurringExpenses.length) {
       body.innerHTML =
@@ -403,20 +410,158 @@
           '<p class="empty-state__title" style="margin-top:0;">Nenhum item cadastrado</p>' +
           '<p class="empty-state__text">Cadastre contas fixas para repetir nos próximos meses</p>' +
         "</div>";
-      if (btnRepeat) btnRepeat.disabled = true;
       return;
     }
 
-    if (btnRepeat) btnRepeat.disabled = false;
-    body.innerHTML = db().recurringExpenses.map(function (item) {
-      var cat = S.categoryById(db(), item.categoryId);
-      return '<div class="mini-row">' +
+    var sorted = db().recurringExpenses.slice().sort(function (a, b) {
+      if (!!a.active !== !!b.active) return a.active ? -1 : 1;
+      if ((a.dayOfMonth || 1) !== (b.dayOfMonth || 1)) return (a.dayOfMonth || 1) - (b.dayOfMonth || 1);
+      return String(a.name).localeCompare(String(b.name), "pt-BR");
+    });
+
+    body.innerHTML = '<div class="quick-add-list">' + sorted.map(function (t) {
+      var cat = S.categoryById(db(), t.categoryId);
+      return '<div class="quick-row' + (t.active ? "" : " is-paused") + '">' +
         '<span class="dot" style="background:' + S.escapeHtml(cat.color) + '"></span>' +
-        '<span class="mini-row__grow"><span class="mini-row__name">' + S.escapeHtml(item.name) + "</span> " +
-        '<span class="mini-row__meta">· Todo dia ' + S.pad2(item.dayOfMonth || 1) + "</span></span>" +
-        '<span class="mini-row__amount">' + S.escapeHtml(money(item.amount)) + "</span>" +
+        '<span class="quick-row__name" title="' + S.escapeHtml(t.name) + '">' + S.escapeHtml(t.name) +
+          (t.active ? "" : ' <span class="paused-tag">Pausada</span>') + "</span>" +
+        '<span class="quick-row__value">' + S.escapeHtml(moneyShort(t.amount)) + "</span>" +
+        '<button class="quick-add-btn" data-quick-add="' + t.id + '" title="Incluir ' +
+          S.escapeHtml(t.name) + ' neste mês" aria-label="Incluir ' + S.escapeHtml(t.name) + ' neste mês">+</button>' +
       "</div>";
+    }).join("") + "</div>";
+  }
+
+  function renderQuickAddMenu() {
+    var menu = $("quickAddMenu");
+    if (!menu) return;
+    if (!db().recurringExpenses.length) {
+      menu.innerHTML = '<div class="list-empty" style="padding:12px;">Nenhuma conta fixa cadastrada.<br/>Crie em Recorrentes.</div>';
+      return;
+    }
+    menu.innerHTML = db().recurringExpenses.map(function (t) {
+      var cat = S.categoryById(db(), t.categoryId);
+      return '<button type="button" class="quick-add-menu-item" data-quick-add="' + t.id + '">' +
+        '<span class="dot" style="background:' + S.escapeHtml(cat.color) + '"></span>' +
+        "<span>" + S.escapeHtml(t.name) +
+          (t.active ? "" : ' <span class="quick-add-menu-item__paused">(pausada)</span>') + "</span>" +
+        '<span class="quick-add-menu-item__value">' + S.escapeHtml(moneyShort(t.amount)) + "</span>" +
+      "</button>";
     }).join("");
+  }
+
+  /** Inclui manualmente uma conta fixa no mês ativo (mesmo pausada/removida). */
+  function addRecurringManually(templateId) {
+    var template = db().recurringExpenses.filter(function (t) { return t.id === templateId; })[0];
+    if (!template) return;
+    var key = activeKey();
+    var month = activeMonth();
+    var existing = month.expenses.filter(function (e) { return e.recurringId === templateId; })[0];
+    if (existing) {
+      selectedExpenseId = existing.id;
+      renderSidebar(month);
+      renderBlocksArea(month);
+      ctx.toast("\"" + template.name + "\" já está em " + S.monthLabelLong(key) + ".");
+      return;
+    }
+    function doAdd() {
+      if (!Array.isArray(month.skippedRecurringIds)) month.skippedRecurringIds = [];
+      month.skippedRecurringIds = month.skippedRecurringIds.filter(function (id) { return id !== templateId; });
+      var created = {
+        id: S.uid("exp"), name: template.name, categoryId: template.categoryId || null,
+        amount: template.amount, dueDate: S.monthDateString(key, template.dayOfMonth || 1),
+        status: "pending", paymentDate: null, notes: template.notes || "",
+        recurringId: template.id, installmentPlanId: null, installmentNumber: null,
+        totalInstallments: null, isOverridden: false
+      };
+      month.expenses.push(created);
+      selectedExpenseId = created.id;
+      ctx.save();
+      ctx.toast("\"" + template.name + "\" incluída em " + S.monthLabelLong(key) + ".", "ok");
+      ctx.refresh();
+    }
+    if (month.status === "closed") {
+      ctx.confirm({
+        title: "Mês fechado: " + S.monthLabelLong(key),
+        body: "Ao incluir esta despesa, o <strong>Saldo Economizado será recalculado automaticamente</strong>. Continuar?",
+        confirmText: "Incluir mesmo assim"
+      }).then(function (ok) { if (ok) doAdd(); });
+    } else {
+      doAdd();
+    }
+  }
+
+  function expenseMatchKey(exp) {
+    if (exp.recurringId) return "rec:" + exp.recurringId;
+    if (exp.installmentPlanId) return "inst:" + exp.installmentPlanId;
+    var day = parseInt(String(exp.dueDate || "").split("-")[2], 10) || 0;
+    return "av:" + String(exp.name).toLowerCase() + "|" + exp.amount + "|" + day;
+  }
+
+  /** Copia do mês anterior o que ainda não está no mês ativo. */
+  function repeatPreviousMonth() {
+    var key = activeKey();
+    var prevKey = S.addMonths(key, -1);
+    var prev = S.getMonth(db(), prevKey);
+    if (!prev || !prev.expenses.length) {
+      ctx.toast("Nada para repetir de " + S.monthLabelLong(prevKey) + ".");
+      return;
+    }
+    var month = activeMonth();
+    var seen = {};
+    (month.expenses || []).forEach(function (e) { seen[expenseMatchKey(e)] = true; });
+
+    var candidates = [];
+    prev.expenses.forEach(function (exp) {
+      if (exp.installmentPlanId && exp.installmentNumber != null &&
+          exp.totalInstallments != null && exp.installmentNumber >= exp.totalInstallments) {
+        return; // parcela final não tem "próxima"
+      }
+      var mk = expenseMatchKey(exp);
+      if (seen[mk]) return;
+      seen[mk] = true;
+      candidates.push(exp);
+    });
+
+    if (!candidates.length) {
+      ctx.toast("Tudo de " + S.monthLabelLong(prevKey) + " já está em " + S.monthLabelLong(key) + ".");
+      return;
+    }
+
+    function doRepeat() {
+      candidates.forEach(function (exp) {
+        var day = parseInt(String(exp.dueDate || "").split("-")[2], 10) || 1;
+        month.expenses.push({
+          id: S.uid("exp"), name: exp.name, categoryId: exp.categoryId || null,
+          amount: exp.amount, dueDate: S.monthDateString(key, day),
+          status: "pending", paymentDate: null, notes: exp.notes || "",
+          recurringId: exp.recurringId || null,
+          installmentPlanId: exp.installmentPlanId || null,
+          installmentNumber: exp.installmentPlanId ? (exp.installmentNumber || 1) + 1 : null,
+          totalInstallments: exp.totalInstallments || null,
+          isOverridden: false
+        });
+      });
+      ctx.save();
+      ctx.toast(candidates.length + (candidates.length === 1 ? " despesa repetida de " : " despesas repetidas de ") +
+        S.monthLabelLong(prevKey) + ".", "ok");
+      ctx.refresh();
+    }
+
+    if (month.expenses.length || month.status === "closed") {
+      ctx.confirm({
+        title: "Repetir mês anterior",
+        body: "Já há " + month.expenses.length + (month.expenses.length === 1 ? " despesa" : " despesas") +
+          " em " + S.monthLabelLong(key) + ". Repetir as que faltam de " + S.monthLabelLong(prevKey) +
+          "? (" + candidates.length + " serão copiadas)" +
+          (month.status === "closed"
+            ? "<br/><br/>O mês está fechado: o <strong>Saldo Economizado será recalculado</strong> automaticamente."
+            : ""),
+        confirmText: "Repetir despesas"
+      }).then(function (ok) { if (ok) doRepeat(); });
+    } else {
+      doRepeat();
+    }
   }
 
   /* --------------------------------------------------------- Linha do tempo */
@@ -427,15 +572,32 @@
     var input = $("timelineMonthInput");
     if (input) input.value = timelineKey;
 
+    var days = S.daysInMonth(timelineKey);
+
+    // Régua dinâmica: 01, 05, 10, 15, 20, 25 e o último dia (28/29/30/31)
+    var labelsEl = $("timelineLabels");
+    if (labelsEl) {
+      var labelDays = [1, 5, 10, 15, 20, 25, days].filter(function (d, i, arr) {
+        return arr.indexOf(d) === i;
+      });
+      labelsEl.innerHTML = labelDays.map(function (d) {
+        var left = days > 1 ? ((d - 1) / (days - 1)) * 100 : 0;
+        return '<span style="left:' + left.toFixed(2) + '%;">' + S.pad2(d) + "</span>";
+      }).join("");
+    }
+
     var body = $("timelineBody");
     if (!body) return;
+    body.style.backgroundImage =
+      "repeating-linear-gradient(to right,#EDF0F3 0,#EDF0F3 1px,transparent 1px,transparent calc(100% / " + days + "))";
+
     var month = S.getMonth(db(), timelineKey);
     var expenses = (month ? month.expenses.slice() : []).sort(function (a, b) {
       return String(a.dueDate || "").localeCompare(String(b.dueDate || ""));
     });
-    var days = S.daysInMonth(timelineKey);
-    var revenue = month ? S.monthTotals(month).revenues : 0;
-    var isOver = month ? (S.monthTotals(month).expenses > revenue && revenue >= 0 && month.expenses.length > 0 && S.monthTotals(month).expenses > revenue) : false;
+    var totals = S.monthTotals(month);
+    var revenue = totals.revenues;
+    var isOver = expenses.length > 0 && totals.expenses > revenue;
     var laneH = Math.round(22 * timelineZoom);
     var laneEnds = [];
     var bars = "";
@@ -458,17 +620,21 @@
       var color = isOver
         ? window.CashFlow.blocks.CRIMSONS[index % window.CashFlow.blocks.CRIMSONS.length]
         : cat.color;
+      var display = S.expenseDisplayStatus(exp);
+      var stateClass = display === "paid" ? ""
+        : display === "overdue" ? " tl-bar--overdue" : " tl-bar--pending";
       var left = ((startDay - 1) / days) * 100;
       var width = Math.max(4, (widthDays / days) * 100);
       if (left + width > 100) width = 100 - left;
+      var barLabel = (display === "paid" ? "✓ " : "") + exp.name;
 
-      bars += '<div class="tl-bar" title="' + S.escapeHtml(exp.name) + " — " +
-        S.formatDateBR(exp.dueDate) + " · " + S.escapeHtml(money(exp.amount)) + " · " +
-        S.escapeHtml(S.expenseStatusLabel(exp)) +
+      bars += '<button type="button" class="tl-bar' + stateClass + '" data-tl-exp="' + exp.id +
+        '" title="' + S.escapeHtml(exp.name) + " — " + S.formatDateBR(exp.dueDate) +
+        " · " + S.escapeHtml(money(exp.amount)) + " · " + S.escapeHtml(S.expenseStatusLabel(exp)) +
         '" style="left:' + left.toFixed(2) + "%;width:" + width.toFixed(2) +
         "%;top:" + (lane * laneH + 8) + "px;height:" + Math.round(16 * timelineZoom) +
         "px;background:" + S.escapeHtml(color) + '">' +
-        '<span>' + S.escapeHtml(exp.name) + "</span></div>";
+        "<span>" + S.escapeHtml(barLabel) + "</span></button>";
     });
 
     var totalHeight = Math.max(118, laneEnds.length * laneH + 24);
@@ -667,15 +833,56 @@
       });
     }
 
-    // Despesas Recorrentes (Etapa 03)
-    var btnAddRec = $("btnAddRecurringExpense");
-    if (btnAddRec) btnAddRec.addEventListener("click", function () {
-      ctx.toast("O cadastro de despesas recorrentes chega na Etapa 03.");
-    });
-    var btnRepeat = $("btnRepeatPrevMonth");
-    if (btnRepeat) btnRepeat.addEventListener("click", function () {
-      ctx.toast("A repetição de despesas recorrentes chega na Etapa 03.");
-    });
+    // Despesas Recorrentes: Adicionar Rápido (menu + botões +) e Repetir Mês Anterior
+    var btnQuickAdd = $("btnAddRecurringExpense");
+    var quickMenu = $("quickAddMenu");
+    if (btnQuickAdd && quickMenu) {
+      btnQuickAdd.addEventListener("click", function (event) {
+        event.stopPropagation();
+        if (quickMenu.hidden) {
+          renderQuickAddMenu();
+          quickMenu.hidden = false;
+        } else {
+          quickMenu.hidden = true;
+        }
+      });
+      quickMenu.addEventListener("click", function (event) {
+        var btn = event.target.closest("[data-quick-add]");
+        if (!btn) return;
+        quickMenu.hidden = true;
+        addRecurringManually(btn.getAttribute("data-quick-add"));
+      });
+      document.addEventListener("click", function (event) {
+        if (!quickMenu.hidden && !event.target.closest("#quickAddWrap")) {
+          quickMenu.hidden = true;
+        }
+      });
+    }
+    var recurringBody = $("recurringExpensesBody");
+    if (recurringBody) {
+      recurringBody.addEventListener("click", function (event) {
+        var btn = event.target.closest("[data-quick-add]");
+        if (btn) addRecurringManually(btn.getAttribute("data-quick-add"));
+      });
+    }
+    var btnRepeat2 = $("btnRepeatPrevMonth");
+    if (btnRepeat2) btnRepeat2.addEventListener("click", repeatPreviousMonth);
+
+    // Linha do tempo: clique na barra abre o popup da despesa
+    var timelineBodyEl = $("timelineBody");
+    if (timelineBodyEl) {
+      timelineBodyEl.addEventListener("click", function (event) {
+        var bar = event.target.closest("[data-tl-exp]");
+        if (!bar) return;
+        var id = bar.getAttribute("data-tl-exp");
+        if (timelineKey === activeKey()) {
+          selectedExpenseId = id;
+          renderSidebar(activeMonth());
+          renderBlocksArea(activeMonth());
+        }
+        modals().openExpenseEditor(id, timelineKey);
+      });
+    }
 
     // Zoom da linha do tempo
     var tlIn = $("btnTimelineZoomIn");

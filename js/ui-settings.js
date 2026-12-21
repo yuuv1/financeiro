@@ -333,7 +333,7 @@
         ctx.toast("Receita fixa \"" + name + "\" adicionada.", "ok");
       }
       // Gera (sem duplicar) a entrada no mês ativo, se já estiver valendo.
-      S.generateRecurringRevenues(data, data.settings.activeMonth);
+      S.generateAllRecurring(data, data.settings.activeMonth);
       ctx.save();
       ctx.closeModal();
       ctx.refresh();
@@ -354,7 +354,7 @@
       if (item.id === id) item.active = toggle.checked;
     });
     if (toggle.checked) {
-      S.generateRecurringRevenues(data, data.settings.activeMonth);
+      S.generateAllRecurring(data, data.settings.activeMonth);
     }
     ctx.save();
     ctx.refresh();
@@ -416,7 +416,7 @@
     data.settings.autoCloseMonth = event.target.checked;
     if (data.settings.autoCloseMonth) {
       S.applyAutoClose(data);
-      S.generateRecurringRevenues(data, data.settings.activeMonth);
+      S.generateAllRecurring(data, data.settings.activeMonth);
     }
     ctx.save();
     ctx.toast(data.settings.autoCloseMonth

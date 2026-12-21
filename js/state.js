@@ -128,10 +128,36 @@
     return new Date(p.year, p.month, 0).getDate();
   }
 
-  function clampDay(key, day) {
-    var d = parseInt(day, 10);
+  /**
+   * Trava de dias 29/30/31: ajusta o dia desejado para o último dia válido
+   * do mês (31 em Fev/2026 -> 28; em Abr -> 30). O dayOfMonth original do
+   * modelo recorrente NÃO é alterado — meses futuros voltam ao dia cheio.
+   * @param {number} year @param {number} month (1-12) @param {number} desiredDay
+   * @returns {number} dia válido (1..último dia do mês)
+   */
+  function clampDueDate(year, month, desiredDay) {
+    var y = parseInt(year, 10);
+    var m = parseInt(month, 10);
+    var d = parseInt(desiredDay, 10);
+    if (!isFinite(y)) y = new Date().getFullYear();
+    if (!isFinite(m) || m < 1 || m > 12) m = 1;
     if (!isFinite(d) || d < 1) d = 1;
-    return Math.min(d, daysInMonth(key));
+    var lastDay = new Date(y, m, 0).getDate();
+    return Math.min(d, lastDay);
+  }
+
+  function clampDay(key, day) {
+    var p = parseMonthKey(key);
+    if (!p) return clampDueDate(0, 1, day);
+    return clampDueDate(p.year, p.month, day);
+  }
+
+  /** Diferença em meses entre duas chaves "YYYY-MM" (b - a). */
+  function monthDiff(aKey, bKey) {
+    var a = parseMonthKey(aKey);
+    var b = parseMonthKey(bKey);
+    if (!a || !b) return 0;
+    return (b.year - a.year) * 12 + (b.month - a.month);
   }
 
   /** "YYYY-MM" + dia => "YYYY-MM-DD" (dia limitado ao tamanho do mês). */
@@ -218,7 +244,40 @@
       if (m.status !== "closed") m.status = "open";
       if (!Array.isArray(m.revenues)) m.revenues = [];
       if (!Array.isArray(m.expenses)) m.expenses = [];
+      if (!Array.isArray(m.skippedRecurringIds)) m.skippedRecurringIds = [];
+      if (!Array.isArray(m.skippedInstallmentNumbers)) m.skippedInstallmentNumbers = [];
     });
+
+    // Saneia modelos recorrentes/parcelamentos vindos de backup.
+    db.recurringExpenses = db.recurringExpenses.filter(function (t) { return t && typeof t === "object"; })
+      .map(function (t) {
+        t.amount = isFiniteNumber(t.amount) ? t.amount : 0;
+        t.dayOfMonth = clampDueDate(2026, 1, t.dayOfMonth || 1);
+        t.active = t.active !== false;
+        if (!isValidMonthKey(t.startMonth)) t.startMonth = db.settings.activeMonth;
+        if (typeof t.notes !== "string") t.notes = "";
+        return t;
+      });
+    db.recurringRevenues = db.recurringRevenues.filter(function (t) { return t && typeof t === "object"; })
+      .map(function (t) {
+        t.amount = isFiniteNumber(t.amount) ? t.amount : 0;
+        t.dayOfMonth = clampDueDate(2026, 1, t.dayOfMonth || 1);
+        t.active = t.active !== false;
+        if (!isValidMonthKey(t.startMonth)) t.startMonth = db.settings.activeMonth;
+        return t;
+      });
+    db.installmentPlans = db.installmentPlans.filter(function (p) { return p && typeof p === "object"; })
+      .map(function (p) {
+        p.totalAmount = isFiniteNumber(p.totalAmount) ? p.totalAmount : 0;
+        p.totalInstallments = Math.max(1, parseInt(p.totalInstallments, 10) || 1);
+        p.dueDay = clampDueDate(2026, 1, p.dueDay || 10);
+        if (!isValidMonthKey(p.startMonth)) p.startMonth = db.settings.activeMonth;
+        if (typeof p.notes !== "string") p.notes = "";
+        if (p.activeUntilNumber != null) {
+          p.activeUntilNumber = Math.max(0, parseInt(p.activeUntilNumber, 10) || 0);
+        }
+        return p;
+      });
 
     return db;
   }
@@ -273,7 +332,10 @@
   function ensureMonth(db, key) {
     if (!isValidMonthKey(key)) key = currentMonthKey();
     if (!db.months[key]) {
-      db.months[key] = { key: key, status: "open", revenues: [], expenses: [] };
+      db.months[key] = {
+        key: key, status: "open", revenues: [], expenses: [],
+        skippedRecurringIds: [], skippedInstallmentNumbers: []
+      };
     }
     return db.months[key];
   }
@@ -353,6 +415,162 @@
       return String(a.date || "").localeCompare(String(b.date || ""));
     });
     return created;
+  }
+
+  /** Gera as despesas fixas ativas do mês (sem duplicar, respeitando skipped). */
+  function generateRecurringExpenses(db, key) {
+    var month = ensureMonth(db, key);
+    if (month.status === "closed") return 0;
+    if (!Array.isArray(month.skippedRecurringIds)) month.skippedRecurringIds = [];
+    var created = 0;
+    (db.recurringExpenses || []).forEach(function (item) {
+      if (!item.active) return;
+      if (item.startMonth && item.startMonth > key) return;
+      if (month.skippedRecurringIds.indexOf(item.id) >= 0) return;
+      var exists = (month.expenses || []).some(function (e) { return e.recurringId === item.id; });
+      if (exists) return;
+      month.expenses.push({
+        id: uid("exp"), name: item.name, categoryId: item.categoryId || null,
+        amount: isFiniteNumber(item.amount) ? item.amount : 0,
+        dueDate: monthDateString(key, item.dayOfMonth || 1),
+        status: "pending", paymentDate: null, notes: item.notes || "",
+        recurringId: item.id, installmentPlanId: null, installmentNumber: null,
+        totalInstallments: null, isOverridden: false
+      });
+      created++;
+    });
+    month.expenses.sort(function (a, b) {
+      return String(a.dueDate || "").localeCompare(String(b.dueDate || ""));
+    });
+    return created;
+  }
+
+  /**
+   * Valor da parcela N (1-based) com arredondamento exato em centavos:
+   * a última parcela absorve o resto para a soma ser idêntica ao total.
+   */
+  function installmentAmount(plan, number) {
+    var n = Math.max(1, parseInt(plan && plan.totalInstallments, 10) || 1);
+    var totalCents = Math.round((isFiniteNumber(plan && plan.totalAmount) ? plan.totalAmount : 0) * 100);
+    var baseCents = Math.floor(totalCents / n);
+    var remainder = totalCents - baseCents * n;
+    var cents = number >= n ? baseCents + remainder : baseCents;
+    return cents / 100;
+  }
+
+  function installmentValues(plan) {
+    var values = [];
+    var n = Math.max(1, parseInt(plan && plan.totalInstallments, 10) || 1);
+    for (var i = 1; i <= n; i++) values.push(installmentAmount(plan, i));
+    return values;
+  }
+
+  function planInstances(db, planId) {
+    var found = [];
+    Object.keys(db.months).sort().forEach(function (key) {
+      (db.months[key].expenses || []).forEach(function (exp) {
+        if (exp.installmentPlanId === planId) found.push({ monthKey: key, expense: exp });
+      });
+    });
+    return found;
+  }
+
+  /**
+   * Progresso de um parcelamento na competência de referência:
+   * decorridas = parcelas cujo mês já chegou (1ª parcela conta como 1).
+   */
+  function installmentProgress(db, plan, refKey) {
+    var total = Math.max(1, parseInt(plan.totalInstallments, 10) || 1);
+    var ref = isValidMonthKey(refKey) ? refKey : currentMonthKey();
+    var byDate = monthDiff(plan.startMonth, ref) + 1;
+    var elapsed = Math.max(0, Math.min(total, byDate));
+    if (plan.activeUntilNumber != null) {
+      elapsed = Math.min(elapsed, Math.max(0, plan.activeUntilNumber));
+    }
+    var paidSum = 0;
+    for (var i = 1; i <= elapsed; i++) paidSum += installmentAmount(plan, i);
+    var instances = planInstances(db, plan.id);
+    var allPaid = instances.length > 0 &&
+      instances.every(function (inst) { return inst.expense.status === "paid"; });
+    var finishedByDate = byDate >= total;
+    return {
+      elapsed: elapsed,
+      total: total,
+      percent: total > 0 ? (elapsed / total) * 100 : 0,
+      currentNumber: elapsed >= 1 ? elapsed : 1,
+      currentAmount: elapsed >= 1 ? installmentAmount(plan, elapsed) : installmentAmount(plan, 1),
+      remainingAmount: Math.max(0, (isFiniteNumber(plan.totalAmount) ? plan.totalAmount : 0) - paidSum),
+      finished: finishedByDate || (plan.activeUntilNumber != null && byDate > plan.activeUntilNumber),
+      quitada: finishedByDate && allPaid,
+      activeInRef: elapsed >= 1 && byDate <= total &&
+        !(plan.activeUntilNumber != null && byDate > plan.activeUntilNumber)
+    };
+  }
+
+  /** Gera a parcela vigente do mês para cada plano (sem duplicar/skip). */
+  function generateInstallments(db, key) {
+    var month = ensureMonth(db, key);
+    if (month.status === "closed") return 0;
+    if (!Array.isArray(month.skippedInstallmentNumbers)) month.skippedInstallmentNumbers = [];
+    var created = 0;
+    (db.installmentPlans || []).forEach(function (plan) {
+      var number = monthDiff(plan.startMonth, key) + 1;
+      var total = Math.max(1, parseInt(plan.totalInstallments, 10) || 1);
+      if (number < 1 || number > total) return;
+      if (plan.activeUntilNumber != null && number > plan.activeUntilNumber) return;
+      if (month.skippedInstallmentNumbers.indexOf(number) >= 0) return;
+      var exists = (month.expenses || []).some(function (e) {
+        return e.installmentPlanId === plan.id && e.installmentNumber === number;
+      });
+      if (exists) return;
+      month.expenses.push({
+        id: uid("exp"), name: plan.name, categoryId: plan.categoryId || null,
+        amount: installmentAmount(plan, number),
+        dueDate: monthDateString(key, plan.dueDay || 10),
+        status: "pending", paymentDate: null, notes: plan.notes || "",
+        recurringId: null, installmentPlanId: plan.id, installmentNumber: number,
+        totalInstallments: total, isOverridden: false
+      });
+      created++;
+    });
+    month.expenses.sort(function (a, b) {
+      return String(a.dueDate || "").localeCompare(String(b.dueDate || ""));
+    });
+    return created;
+  }
+
+  /** Gera receitas fixas + despesas fixas + parcelas do mês (se aberto). */
+  function generateAllRecurring(db, key) {
+    var month = ensureMonth(db, key);
+    if (month.status === "closed") return 0;
+    return generateRecurringRevenues(db, key) +
+      generateRecurringExpenses(db, key) +
+      generateInstallments(db, key);
+  }
+
+  /**
+   * Sincroniza instâncias já lançadas de uma despesa fixa a partir do
+   * template, apenas em meses ABERTOS (fechados nunca são alterados).
+   * fromKey limita a partir de qual mês; force inclui sobrescritas locais.
+   */
+  function syncRecurringInstances(db, template, fromKey, force) {
+    var updated = 0;
+    Object.keys(db.months).sort().forEach(function (key) {
+      var month = db.months[key];
+      if (!month || month.status !== "open") return;
+      if (fromKey && key < fromKey) return;
+      (month.expenses || []).forEach(function (exp) {
+        if (exp.recurringId !== template.id) return;
+        if (exp.isOverridden && !force) return;
+        exp.name = template.name;
+        exp.categoryId = template.categoryId || null;
+        exp.amount = isFiniteNumber(template.amount) ? template.amount : 0;
+        exp.dueDate = monthDateString(key, template.dayOfMonth || 1);
+        exp.notes = template.notes || "";
+        updated++;
+      });
+    });
+    return updated;
   }
 
   /**
@@ -500,7 +718,17 @@
     monthTotalsByKey: monthTotalsByKey,
     savedBalance: savedBalance,
     totalMonthlyRecurringRevenues: totalMonthlyRecurringRevenues,
+    clampDueDate: clampDueDate,
+    monthDiff: monthDiff,
     generateRecurringRevenues: generateRecurringRevenues,
+    generateRecurringExpenses: generateRecurringExpenses,
+    installmentAmount: installmentAmount,
+    installmentValues: installmentValues,
+    installmentProgress: installmentProgress,
+    planInstances: planInstances,
+    generateInstallments: generateInstallments,
+    generateAllRecurring: generateAllRecurring,
+    syncRecurringInstances: syncRecurringInstances,
     applyAutoClose: applyAutoClose,
     closeMonth: closeMonth,
     reopenMonth: reopenMonth,
