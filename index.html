@@ -411,7 +411,6 @@
       </section>
 
       <!-- ============================ RELATÓRIOS (Etapa 05) ============================ -->
-      
       <section class="tab-panel" data-panel="relatorios" hidden>
         <div class="page-head">
           <div class="page-head__left">
@@ -420,20 +419,122 @@
             </button>
             <div>
               <h1 class="page-title">Relatórios</h1>
-              <p class="page-subtitle">Resumo e gráficos do seu dinheiro</p>
+              <p class="page-subtitle">Resumo visual por categoria, evolução mensal e exportação</p>
             </div>
           </div>
-        </div>
-        <div class="card placeholder-card">
-          <div class="placeholder-card__icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+          <div class="page-head__actions">
+            <button class="month-picker" id="reportMonthPicker" title="Escolher mês">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+              <span id="reportMonthLabel">Mês: Dez 2026</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <input type="month" class="month-input-hidden" id="reportMonthInput" aria-label="Selecionar mês" />
+            <div class="step-group">
+              <button id="reportPrevMonth" title="Mês anterior" aria-label="Mês anterior">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
+              </button>
+              <button id="reportNextMonth" title="Próximo mês" aria-label="Próximo mês">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 6 6 6-6 6"/></svg>
+              </button>
+            </div>
+            <button class="btn btn-secondary" id="btnReportExportPNG">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 5-5 3 3 2-2 4 4"/></svg>
+              Exportar PNG
+            </button>
+            <button class="btn btn-primary" id="btnReportExportPDF">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              Exportar PDF
+            </button>
           </div>
-          <h2>Relatórios</h2>
-          <p>Esta aba será implementada na Etapa 05.</p>
         </div>
+
+        <section class="kpi-grid kpi-grid--fluxo">
+          <article class="card kpi-card fluxo-kpi">
+            <div class="kpi-card__top">
+              <span class="kpi-card__label">Receita Total</span>
+              <span class="kpi-pill kpi-pill--gray" id="reportKpiReceitaPill">--</span>
+            </div>
+            <strong class="kpi-card__value" id="reportKpiReceita">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card fluxo-kpi">
+            <div class="kpi-card__top">
+              <span class="kpi-card__label">Total Despesas</span>
+              <span class="kpi-pill kpi-pill--gray" id="reportKpiDespesasPill">--</span>
+            </div>
+            <strong class="kpi-card__value" id="reportKpiDespesas">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card fluxo-kpi">
+            <div class="kpi-card__top">
+              <span class="kpi-card__label">Saldo do Mês</span>
+              <span class="kpi-pill kpi-pill--gray" id="reportKpiSaldoPill">--</span>
+            </div>
+            <strong class="kpi-card__value" id="reportKpiSaldo">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card kpi-card--saved fluxo-kpi">
+            <span class="fluxo-kpi-label"><span class="kpi-card__icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><circle cx="17" cy="14.5" r="1.3" fill="currentColor" stroke="none"/></svg></span>Saldo Economizado</span>
+            <strong class="kpi-card__value" id="reportKpiSaved">R$ 0,00</strong>
+            <span class="kpi-card__sub" id="reportKpiSavedSub">Projeção após fechamento</span>
+          </article>
+        </section>
+
+        <div class="report-grid">
+          <section class="card report-chart-card">
+            <h2 class="card-title">Despesas por Categoria</h2>
+            <p class="card-subtitle" id="reportDonutSub">Dezembro 2026</p>
+            <div class="report-donut-area">
+              <div class="report-donut-wrap" id="reportDonutWrap">
+                <canvas id="reportDonut"></canvas>
+                <div class="chart-tooltip" id="reportDonutTip" hidden></div>
+              </div>
+              <div class="report-legend" id="reportDonutLegend"></div>
+            </div>
+          </section>
+
+          <section class="card report-chart-card">
+            <div class="report-chart-head">
+              <div>
+                <h2 class="card-title">Comparativo Mensal</h2>
+                <p class="card-subtitle">Receita × Despesa (Últimos 6 meses)</p>
+              </div>
+              <div class="report-bars-legend">
+                <span class="report-bars-legend__item"><i style="background:#7FD8AC"></i>Receita</span>
+                <span class="report-bars-legend__item"><i style="background:#8499F2"></i>Despesa</span>
+              </div>
+            </div>
+            <div class="report-bars-wrap" id="reportBarsWrap">
+              <canvas id="reportBars"></canvas>
+              <div class="chart-tooltip" id="reportBarsTip" hidden></div>
+            </div>
+          </section>
+        </div>
+
+        <section class="card export-card">
+          <div>
+            <h2 class="card-title">Exportar Relatório do Mês</h2>
+            <div class="export-card__controls">
+              <div class="report-type-toggle" id="reportTypeToggle">
+                <button type="button" class="is-active" data-type="completo">Completo (com gráfico de blocos)</button>
+                <button type="button" data-type="resumido">Resumido (indicadores e lista)</button>
+              </div>
+              <label class="rm-check-row"><input type="checkbox" id="reportIncludeSaved" checked /> Incluir Saldo Economizado</label>
+              <label class="rm-check-row"><input type="checkbox" id="reportIncludeTable" checked /> Incluir Tabela de Vencimentos</label>
+            </div>
+          </div>
+          <div class="export-card__actions">
+            <button class="btn btn-secondary" id="reportQuickPNG">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              Baixar PNG
+            </button>
+            <button class="btn btn-primary" id="reportQuickPDF">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              Baixar PDF
+            </button>
+          </div>
+        </section>
       </section>
 
       <!-- ============================ ABA CONFIGURAÇÕES ============================ -->
+      
       <section class="tab-panel" data-panel="configuracoes" hidden>
         <div class="page-head">
           <div class="page-head__left">
@@ -551,6 +652,9 @@
   <!-- TOASTS -->
   <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
 
+  <!-- RELATÓRIO PARA IMPRESSÃO/PDF (visível apenas em @media print) -->
+  <div id="print-report-root" aria-hidden="true"></div>
+
   <!-- SCRIPTS SEM ES MODULES (COMPATÍVEL COM file://) -->
   <script src="js/storage.js"></script>
   <script src="js/state.js"></script>
@@ -559,6 +663,7 @@
   <script src="js/modals.js"></script>
   <script src="js/ui-dashboard.js"></script>
   <script src="js/ui-cashflow.js"></script>
+  <script src="js/ui-reports.js"></script>
   <script src="js/ui-settings.js"></script>
   <script src="js/app.js"></script>
 </body>

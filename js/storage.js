@@ -4,6 +4,16 @@
    ÚNICO ponto do app que acessa localStorage. Todo o restante do sistema
    usa apenas CashFlow.storage, para que no futuro possamos trocar a
    implementação por Supabase/Firebase sem tocar em nenhuma tela.
+
+   COMO CONECTAR UM BANCO NA NUVEM (Supabase / Firebase / API REST):
+   basta reescrever estes 5 métodos trocando localStorage por chamadas de
+   rede (fetch/SDK) — nenhuma tela precisa mudar:
+   1) loadAll()        → SELECT/GET do documento completo do usuário;
+   2) saveAll(data)    → UPSERT/PUT do documento completo (mesmo formato);
+   3) resetAll()       → DELETE dos dados do usuário;
+   4) exportJSON(data) → pode continuar local (gera o arquivo de backup);
+   5) importJSON(text) → pode continuar local (valida o backup importado).
+   Os utilitários de download (downloadFile/downloadBlob) continuam locais.
    ============================================================================ */
 (function () {
   "use strict";
@@ -132,6 +142,11 @@
   /** Baixa um arquivo de texto no navegador (backup .json / .csv). */
   function downloadFile(filename, text, mime) {
     var blob = new Blob([text], { type: (mime || "application/json") + ";charset=utf-8" });
+    downloadBlob(filename, blob);
+  }
+
+  /** Download de conteúdo binário (ex.: PNG gerado em canvas). */
+  function downloadBlob(filename, blob) {
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
     a.href = url;
@@ -152,6 +167,7 @@
     importJSON: importJSON,
     summarize: summarize,
     resetAll: resetAll,
-    downloadFile: downloadFile
+    downloadFile: downloadFile,
+    downloadBlob: downloadBlob
   };
 })();
