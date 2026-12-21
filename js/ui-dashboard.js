@@ -3,7 +3,7 @@
    ----------------------------------------------------------------------------
    Renderização completa da aba Início na Etapa 02:
    - faixa de estouro + 5 KPIs dinâmicos (variação, alertas atrasadas)
-   - bloco mestre de blocos proporcionais (js/blocks.js) + legenda/filtro
+   - bloco mestre de blocos proporcionais (js/blocks.js) + rodapé de blocos
    - carrossel de 5 cartões de mês (receita + pílula de status/estouro)
    - Planejamento de Despesas em tabela, com busca e sync com os blocos
    - Despesas Recorrentes (painel) e Linha do Tempo em barras por faixa
@@ -25,8 +25,7 @@
   var timelineKey = null;
   var selectedExpenseId = null;
   var sidebarQuery = "";
-  var filterHover = undefined;   // undefined | categoryId | null (Sem categoria)
-  var filterLocked = undefined;
+  var blocksQuery = "";         // busca do rodapé dos blocos ("Buscar despesa")
 
   function db() { return ctx.getDB(); }
   function money(v) { return S.fmtMoney(v, db().settings.privacyHidden); }
@@ -175,9 +174,6 @@
   }
 
   /* --------------------------------------------------------------- Blocos */
-  function currentFilter() {
-    return typeof filterHover !== "undefined" ? filterHover : filterLocked;
-  }
 
   /** Etapa 06: layout mobile em telas <= 900px. */
   function isMobileViewport() {
@@ -190,7 +186,7 @@
 
   function renderBlocksArea(month) {
     var area = $("blocksArea");
-    var legend = $("blocksLegend");
+    var foot = $("blocksFoot");
     if (!area) return;
     var totals = S.monthTotals(month);
 
@@ -205,13 +201,14 @@
             '<button class="btn btn-secondary btn-sm" id="btnConfigCategoriesEmpty" type="button">Configurar Categorias</button>' +
           "</div>" +
         "</div>";
-      if (legend) legend.innerHTML = "";
+      if (foot) foot.hidden = true;
       var btnAdd = $("btnAddRevenueEmpty");
       if (btnAdd) btnAdd.addEventListener("click", function () { modals().openRevenueEditor(null, activeKey()); });
       var btnConfig = $("btnConfigCategoriesEmpty");
       if (btnConfig) btnConfig.addEventListener("click", function () { ctx.switchTab("configuracoes"); });
       return;
     }
+    if (foot) foot.hidden = false;
 
     var prepared = month.expenses.map(function (exp) {
       var cat = S.categoryById(db(), exp.categoryId);
@@ -234,7 +231,7 @@
       moneyShort: function (v) { return moneyShort(v); },
       fmtPct: S.fmtPercent,
       selectedId: selectedExpenseId,
-      filterCategoryId: currentFilter()
+      query: blocksQuery
     });
 
     if (!prepared.length && totals.revenues > 0) {
@@ -247,37 +244,6 @@
     var btnExp = $("btnAddExpenseEmpty");
     if (btnExp) btnExp.addEventListener("click", function () { modals().openExpenseEditor(null, activeKey()); });
 
-    renderLegend(prepared);
-  }
-
-  function renderLegend(prepared) {
-    var legend = $("blocksLegend");
-    if (!legend) return;
-    var byCat = {};
-    var order = [];
-    prepared.forEach(function (item) {
-      var key = item.categoryId || "__none__";
-      if (!byCat[key]) {
-        byCat[key] = { categoryId: item.categoryId, name: item.categoryName, color: item.color, total: 0 };
-        order.push(key);
-      }
-      byCat[key].total += item.amount;
-    });
-    if (order.length < 2) { legend.innerHTML = ""; return; }
-
-    var lockedKey = typeof filterLocked === "undefined" ? "" :
-      (filterLocked === null ? "__none__" : String(filterLocked));
-
-    legend.innerHTML = '<span class="legend__label">Categorias:</span>' + order.map(function (key) {
-      var entry = byCat[key];
-      var isActive = lockedKey === key;
-      return '<button type="button" class="legend-chip' + (isActive ? " is-active" : "") +
-        '" data-cat-filter="' + S.escapeHtml(key) + '" title="Destacar ' + S.escapeHtml(entry.name) + '">' +
-        '<span class="dot" style="background:' + S.escapeHtml(entry.color) + '"></span>' +
-        S.escapeHtml(entry.name) + ' <span class="legend-chip__value">' + S.escapeHtml(moneyShort(entry.total)) + "</span>" +
-      "</button>";
-    }).join("") +
-    (lockedKey ? '<button type="button" class="legend-chip legend-chip--clear" data-cat-clear>Limpar filtro</button>' : "");
   }
 
   /* ------------------------------------------------- Planejamento (tabela) */
@@ -703,10 +669,6 @@
   }
 
   /* ------------------------------------------------------------ Ligações */
-  function filterKeyToCategoryId(key) {
-    return key === "__none__" ? null : key;
-  }
-
   function bind(getContext) {
     ctx = getContext();
 
@@ -724,34 +686,18 @@
       });
     }
 
-    // Legenda/filtro por categoria (hover temporário, clique fixa)
-    var legend = $("blocksLegend");
-    if (legend) {
-      legend.addEventListener("mouseover", function (event) {
-        var chip = event.target.closest("[data-cat-filter]");
-        if (!chip) return;
-        filterHover = filterKeyToCategoryId(chip.getAttribute("data-cat-filter"));
+    // Rodapé dos blocos: busca ("Buscar despesa") + "+ Adicionar"
+    var blocksSearchInput = $("blocksSearchInput");
+    if (blocksSearchInput) {
+      blocksSearchInput.addEventListener("input", function () {
+        blocksQuery = blocksSearchInput.value || "";
         renderBlocksArea(activeMonth());
       });
-      legend.addEventListener("mouseleave", function () {
-        if (typeof filterHover !== "undefined") {
-          filterHover = undefined;
-          renderBlocksArea(activeMonth());
-        }
-      });
-      legend.addEventListener("click", function (event) {
-        var clear = event.target.closest("[data-cat-clear]");
-        if (clear) {
-          filterLocked = undefined;
-          filterHover = undefined;
-          renderBlocksArea(activeMonth());
-          return;
-        }
-        var chip = event.target.closest("[data-cat-filter]");
-        if (!chip) return;
-        var catId = filterKeyToCategoryId(chip.getAttribute("data-cat-filter"));
-        filterLocked = filterLocked === catId ? undefined : catId;
-        renderBlocksArea(activeMonth());
+    }
+    var btnBlocksAdd = $("btnBlocksAddExpense");
+    if (btnBlocksAdd) {
+      btnBlocksAdd.addEventListener("click", function () {
+        modals().openExpenseEditor(null, activeKey());
       });
     }
 
