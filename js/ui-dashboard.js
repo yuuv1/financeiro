@@ -167,6 +167,7 @@
     }
 
     renderBlocksArea(month);
+    renderUpcoming(month);
     renderSidebar(month);
     renderMonthStrip();
     renderRecurringExpensesPanel();
@@ -176,6 +177,15 @@
   /* --------------------------------------------------------------- Blocos */
   function currentFilter() {
     return typeof filterHover !== "undefined" ? filterHover : filterLocked;
+  }
+
+  /** Etapa 06: layout mobile em telas <= 900px. */
+  function isMobileViewport() {
+    try {
+      return !!(window.matchMedia && window.matchMedia("(max-width: 900px)").matches);
+    } catch (e) {
+      return (window.innerWidth || 1200) <= 900;
+    }
   }
 
   function renderBlocksArea(month) {
@@ -214,7 +224,8 @@
 
     var width = Math.max(280, (area.clientWidth || 700) - 20); // desconta padding da caixa
     var result = window.CashFlow.blocks.layout({
-      expenses: prepared, revenue: totals.revenues, width: width, zoom: zoom
+      expenses: prepared, revenue: totals.revenues, width: width, zoom: zoom,
+      mobile: isMobileViewport()
     });
 
     var inner = window.CashFlow.blocks.renderHTML({
@@ -275,6 +286,43 @@
     if (parts.length !== 3) return "—";
     var monthIdx = parseInt(parts[1], 10) - 1;
     return parts[2] + "/" + (S.MONTHS_SHORT[monthIdx] || "");
+  }
+
+  /* ------------------------------------- Próximos Vencimentos (mobile) */
+  function renderUpcoming(month) {
+    var list = $("upcomingList");
+    if (!list) return;
+    var items = (month.expenses || []).slice().sort(function (a, b) {
+      return String(a.dueDate || "").localeCompare(String(b.dueDate || ""));
+    }).slice(0, 4);
+
+    if (!items.length) {
+      list.innerHTML = '<p class="card-subtitle" style="margin:0;">Nenhuma despesa com vencimento neste mês.</p>';
+      return;
+    }
+
+    list.innerHTML = '<div class="upcoming-list">' + items.map(function (exp) {
+      var cat = S.categoryById(db(), exp.categoryId);
+      var st = S.expenseDisplayStatus(exp);
+      var stLabel = st === "paid" ? "Pago ✓" : st === "overdue" ? "Atrasado ⚠" : "Pendente";
+      var stCls = st === "paid" ? "fluxo-status--paid" : st === "overdue" ? "fluxo-status--overdue" : "fluxo-status--pending";
+      return '<button type="button" class="upcoming-row" data-exp-id="' + S.escapeHtml(exp.id) + '">' +
+        '<span class="dot" style="background:' + S.escapeHtml(cat.color) + '"></span>' +
+        '<span class="upcoming-row__main">' +
+          '<span class="upcoming-row__name">' + S.escapeHtml(exp.name) + "</span>" +
+          '<span class="upcoming-row__date">' + dueShort(exp.dueDate) + "</span>" +
+        "</span>" +
+        '<span class="fluxo-status ' + stCls + '">' + stLabel + "</span>" +
+        '<span class="upcoming-row__value">' + S.escapeHtml(money(exp.amount)) + "</span>" +
+      "</button>";
+    }).join("") + "</div>";
+
+    list.querySelectorAll(".upcoming-row").forEach(function (row) {
+      row.addEventListener("click", function () {
+        var id = row.getAttribute("data-exp-id");
+        modals().openExpenseEditor(id, activeKey());
+      });
+    });
   }
 
   function renderSidebar(month) {
@@ -708,6 +756,9 @@
     }
 
     // Zoom dos blocos (+ / −): 0.7x – 1.6x
+    var btnSeeAll = $("btnUpcomingSeeAll");
+    if (btnSeeAll) btnSeeAll.addEventListener("click", function () { ctx.switchTab("fluxo"); });
+
     var btnZoomIn = $("btnZoomIn");
     var btnZoomOut = $("btnZoomOut");
     function applyZoom(next) {

@@ -186,6 +186,12 @@
       }
     }
 
+    /* ---- Abas segmentadas mobile (Etapa 06) ---- */
+    var segFixas = $("recurSegFixas");
+    if (segFixas) segFixas.textContent = "Fixas (" + money(fixedTotal) + ")";
+    var segParcelas = $("recurSegParcelas");
+    if (segParcelas) segParcelas.textContent = "Parcelas (" + money(installmentsMonthly) + ")";
+
     /* ---- Rodapé resumo ---- */
     var commitment = fixedTotal + installmentsMonthly;
     var commitmentTitle = $("commitmentTitle");
@@ -607,6 +613,21 @@
   /* ------------------------------------------------------------ Ligações */
   function bind(getContext) {
     ctx = getContext();
+
+    // Abas segmentadas mobile: Fixas | Parcelas
+    var segWrap = $("recurSegTabs");
+    if (segWrap) {
+      segWrap.addEventListener("click", function (event) {
+        var btn = event.target.closest("[data-mseg]");
+        if (!btn) return;
+        var seg = btn.getAttribute("data-mseg");
+        segWrap.querySelectorAll("[data-mseg]").forEach(function (b) {
+          b.classList.toggle("is-active", b === btn);
+        });
+        var grid = document.querySelector(".recurring-grid");
+        if (grid) grid.setAttribute("data-mseg", seg);
+      });
+    }
 
     var btnNewFixed = $("btnNewFixed");
     if (btnNewFixed) {

@@ -157,6 +157,8 @@
       ? "Acumulado até " + S.monthLabelShort(lastClosed)
       : "Aguardando o primeiro mês fechado";
     $("fluxoMonthLabel").textContent = "Mês: " + S.monthLabelShort(key);
+    var shortEl = $("fluxoMonthLabelShort");
+    if (shortEl) shortEl.textContent = S.monthLabelShort(key);
   }
 
   /* --------------------------------------------------------------- Tabela */
@@ -198,10 +200,48 @@
       "</tr>";
   }
 
+  /* ------------------------------------------------- Cards empilhados (mobile) */
+  function cardHTML(item) {
+    var exp = item.exp;
+    var data = db();
+    var cat = S.categoryById(data, exp.categoryId);
+    var type = typeInfo(exp);
+    var st = S.expenseDisplayStatus(exp);
+
+    var statusPill = st === "paid"
+      ? '<span class="fluxo-status fluxo-status--paid">Pago ✓</span>'
+      : st === "overdue"
+        ? '<span class="fluxo-status fluxo-status--overdue">Atrasado ⚠</span>'
+        : '<span class="fluxo-status fluxo-status--pending">Pendente</span>';
+
+    var tag = type.badge ? String(type.label).replace("Parcela ", "") : type.label;
+    var dueText = st === "paid" && exp.paymentDate
+      ? "Pago em " + S.formatDateBR(exp.paymentDate).slice(0, 5)
+      : "Venc. " + S.formatDateBR(exp.dueDate).slice(0, 5);
+
+    return '<article class="cf-card" data-id="' + S.escapeHtml(exp.id) + '">' +
+      '<div class="cf-card__row1">' +
+        '<span class="cf-card__name">' + S.escapeHtml(exp.name) + "</span>" +
+        '<span class="cf-card__value">' + money(exp.amount) + "</span>" +
+      "</div>" +
+      '<div class="cf-card__row2">' +
+        '<span class="cf-card__cat"><span class="dot" style="background:' + S.escapeHtml(cat.color) + '"></span>' +
+          S.escapeHtml(cat.name) + ' <span class="type-badge">' + S.escapeHtml(tag) + "</span></span>" +
+        '<span class="cf-card__due">' + dueText + "</span>" +
+      "</div>" +
+      '<div class="cf-card__row3">' + statusPill +
+        (st === "paid" ? "" : '<button class="pay-btn cf-card__pay" data-action="pay" title="Marcar como paga">✓ Pagar</button>') +
+      "</div>" +
+    "</article>";
+  }
+
   function renderRows() {
     var items = visibleItems();
     var body = $("fluxoTableBody");
     body.innerHTML = items.map(rowHTML).join("");
+
+    var cards = $("fluxoCards");
+    if (cards) cards.innerHTML = items.map(cardHTML).join("");
 
     var hasRows = items.length > 0;
     $("fluxoTableWrap").hidden = !hasRows;
@@ -212,9 +252,12 @@
     items.forEach(function (item) {
       if (typeof item.exp.amount === "number" && isFinite(item.exp.amount)) total += item.exp.amount;
     });
-    $("fluxoFooter").innerHTML = "Exibindo <strong>" + items.length + "</strong> " +
+    $("fluxoFooter").innerHTML =
+      '<span class="hide-mobile">Exibindo <strong>' + items.length + "</strong> " +
       (items.length === 1 ? "lançamento" : "lançamentos") +
-      " • Total listado: <strong>" + money(total) + "</strong>";
+      " • Total listado: <strong>" + money(total) + "</strong></span>" +
+      '<span class="only-mobile"><strong>' + items.length + "</strong> exibidos • Total: <strong>" +
+      money(total) + "</strong></span>";
 
     // Setinhas de ordenação no cabeçalho
     document.querySelectorAll(".fluxo-th").forEach(function (th) {
@@ -295,6 +338,68 @@
     if (S.getMonth(db(), activeKey()).status === "closed") {
       ctx.toast("Mês fechado: o Saldo Economizado será recalculado automaticamente.", "ok");
     }
+  }
+
+  /* -------------------------------- Bottom sheet de filtros/ordenação (mobile) */
+  var ICON_X_SHEET = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+  function openFilterSheet() {
+    var sortOpts = SORT_OPTIONS.map(function (o) {
+      var active = o.key === sortKey && o.dir === sortDir;
+      return '<option value="' + o.key + "-" + o.dir + '"' + (active ? " selected" : "") + ">" +
+        S.escapeHtml(o.label) + "</option>";
+    }).join("");
+    var catOpts = ['<option value="all"' + (catFilter === "all" ? " selected" : "") + ">Todas</option>"];
+    db().categories.forEach(function (c) {
+      catOpts.push('<option value="' + S.escapeHtml(c.id) + '"' + (catFilter === c.id ? " selected" : "") +
+        ">" + S.escapeHtml(c.name) + "</option>");
+    });
+    catOpts.push('<option value="none"' + (catFilter === "none" ? " selected" : "") + ">Sem categoria</option>");
+
+    var html =
+      '<div class="modal-card__head">' +
+        "<div><h2 class=\"modal-card__title\">Filtrar e Ordenar</h2>" +
+        '<p class="modal-card__sub">Ajuste a ordenação e a categoria</p></div>' +
+        '<button class="row-icon-btn" data-modal-close aria-label="Fechar">' + ICON_X_SHEET + "</button>" +
+      "</div>" +
+      '<div class="modal-card__body sheet-fields">' +
+        '<label class="field-label" for="fluxoSheetSort">Ordenar por</label>' +
+        '<select class="input" id="fluxoSheetSort">' + sortOpts + "</select>" +
+        '<label class="field-label" for="fluxoSheetCat">Categoria</label>' +
+        '<select class="input" id="fluxoSheetCat">' + catOpts.join("") + "</select>" +
+      "</div>" +
+      '<div class="modal-card__actions modal-card__actions--spread">' +
+        '<button class="btn btn-secondary" type="button" id="fluxoSheetClear">Limpar filtros</button>' +
+        '<button class="btn btn-primary" type="button" id="fluxoSheetDone">Concluído</button>' +
+      "</div>";
+
+    ctx.openModal(html, {});
+
+    $("fluxoSheetSort").addEventListener("change", function () {
+      var parts = this.value.split("-");
+      sortDir = parts.pop();
+      sortKey = parts.join("-");
+      renderFilterControls();
+      renderRows();
+    });
+    $("fluxoSheetCat").addEventListener("change", function () {
+      catFilter = this.value;
+      renderFilterControls();
+      renderRows();
+    });
+    $("fluxoSheetClear").addEventListener("click", function () {
+      filterStatus = "all";
+      query = "";
+      catFilter = "all";
+      sortKey = "due";
+      sortDir = "asc";
+      var input = $("fluxoSearchInput");
+      if (input) input.value = "";
+      renderFilterControls();
+      renderRows();
+      ctx.closeModal();
+    });
+    $("fluxoSheetDone").addEventListener("click", function () { ctx.closeModal(); });
   }
 
   /* ----------------------------------------------------------- CSV (pt-BR) */
@@ -451,6 +556,23 @@
     });
 
     // Exportar CSV do mês ativo
+    // Bottom sheet de filtros (mobile) + cards empilhados (mobile)
+    var filterSheetBtn = $("btnFluxoFilterSheet");
+    if (filterSheetBtn) filterSheetBtn.addEventListener("click", function () { openFilterSheet(); });
+
+    var cardsWrap = $("fluxoCards");
+    if (cardsWrap) cardsWrap.addEventListener("click", function (event) {
+      var card = event.target.closest(".cf-card");
+      if (!card) return;
+      var id = card.getAttribute("data-id");
+      if (event.target.closest('[data-action="pay"]')) {
+        event.stopPropagation();
+        markPaid(id);
+      } else {
+        modals().openExpenseEditor(id, activeKey());
+      }
+    });
+
     $("btnExportCSVFluxo").addEventListener("click", function () {
       exportCSV(activeKey());
       ctx.toast("CSV exportado.", "ok");

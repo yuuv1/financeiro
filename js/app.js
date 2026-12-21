@@ -124,11 +124,43 @@
     modalOnClose = opts.onClose || null;
     card.className = "modal-card" + (opts.wide ? " modal-card--wide" : "");
     card.innerHTML = html;
+    // Alça de arrastar do bottom sheet (celular <= 768px); oculta no desktop.
+    var handle = document.createElement("div");
+    handle.className = "modal-card__handle";
+    handle.setAttribute("aria-hidden", "true");
+    card.insertBefore(handle, card.firstChild);
+    bindSheetDrag(handle, card);
     overlay.hidden = false;
     card.querySelectorAll("[data-modal-close]").forEach(function (btn) {
       btn.addEventListener("click", function () { closeModal(); });
     });
     if (typeof opts.onMount === "function") opts.onMount(card);
+  }
+
+  /** Gesto opcional de fechar o bottom sheet puxando a alça (> 80px). */
+  function bindSheetDrag(handle, card) {
+    var startY = null;
+    handle.addEventListener("touchstart", function (event) {
+      if (event.touches && event.touches.length === 1) {
+        startY = event.touches[0].clientY;
+        card.style.transition = "none";
+      }
+    }, { passive: true });
+    handle.addEventListener("touchmove", function (event) {
+      if (startY == null) return;
+      var dy = event.touches[0].clientY - startY;
+      if (dy > 0) card.style.transform = "translateY(" + dy + "px)";
+    }, { passive: true });
+    handle.addEventListener("touchend", function (event) {
+      if (startY == null) return;
+      var endY = event.changedTouches && event.changedTouches.length
+        ? event.changedTouches[0].clientY : startY;
+      var dy = endY - startY;
+      startY = null;
+      card.style.transition = "";
+      card.style.transform = "";
+      if (dy > 80) closeModal();
+    });
   }
 
   function closeModal() {
@@ -247,6 +279,24 @@
     updateNotificationsBadge();
     var label = $("monthPickerLabel");
     if (label) label.textContent = "Mês: " + S.monthLabelShort(activeKey());
+    var labelShort = $("monthPickerLabelShort");
+    if (labelShort) labelShort.textContent = S.monthLabelShort(activeKey());
+    var statusPill = $("monthStatusPill");
+    if (statusPill) {
+      var m = S.getMonth(db, activeKey());
+      var t = S.monthTotals(m);
+      if (t.expenses > t.revenues && t.expenses > 0) {
+        statusPill.textContent = ("Estouro " +
+          (t.revenues > 0 ? S.fmtPercent(S.safePercent(t.expenses, t.revenues)) : "")).trim();
+        statusPill.className = "month-status-pill month-status-pill--over";
+      } else if (m && m.status === "closed") {
+        statusPill.textContent = "Fechado";
+        statusPill.className = "month-status-pill month-status-pill--closed";
+      } else {
+        statusPill.textContent = "Ativo";
+        statusPill.className = "month-status-pill";
+      }
+    }
   }
 
   /* ------------------------------------------------------- Ligações gerais */
