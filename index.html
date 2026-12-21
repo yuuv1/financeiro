@@ -1,30 +1,718 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
-  <head>
-    <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
-    />
-    <meta name="theme-color" content="#059669" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta
-      name="apple-mobile-web-app-status-bar-style"
-      content="black-translucent"
-    />
-    <meta name="apple-mobile-web-app-title" content="Financeiro" />
-    <meta
-      name="description"
-      content="Controle financeiro pessoal sincronizado em tempo real entre PC e Celular."
-    />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <title>Meu Financeiro — App Pessoal (PC & Celular)</title>
-  </head>
-  <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-emerald-500 selection:text-white overscroll-y-none">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>CashFlow — Controle Financeiro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/style.css" />
+  <!-- PWA (Etapa 07) -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#111827" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="CashFlow" />
+  <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
+</head>
+<body>
+  <div class="shell">
+
+    <!-- SELO OFFLINE (Etapa 07 — visível apenas sem internet) -->
+    <div class="offline-badge" id="offlineBadge" hidden>Offline — dados salvos neste aparelho</div>
+
+    <!-- TOPO FIXO: EXATAMENTE 5 ABAS, SEM AVATAR -->
+    <header class="topbar" data-slot="topbar">
+      <div class="topbar__inner">
+        <div class="brand">
+          <span class="brand__logo" aria-hidden="true">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><circle cx="17" cy="14.5" r="1.3" fill="currentColor" stroke="none"/></svg>
+          </span>
+          <span class="brand__name">CashFlow</span>
+        </div>
+
+        <nav class="nav-tabs" aria-label="Navegação principal">
+          <button class="nav-tab is-active" data-tab="inicio">Início</button>
+          <button class="nav-tab" data-tab="recorrentes">Recorrentes</button>
+          <button class="nav-tab" data-tab="fluxo">Fluxo de Caixa</button>
+          <button class="nav-tab" data-tab="relatorios">Relatórios</button>
+          <button class="nav-tab" data-tab="configuracoes">Configurações</button>
+        </nav>
+
+        <div class="topbar__actions">
+          <button class="icon-btn" id="btnTogglePrivacy" title="Ocultar valores" aria-label="Ocultar ou mostrar valores" aria-pressed="false">
+            <svg id="iconEye" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg id="iconEyeOff" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" hidden><path d="M10.7 6.1A10.6 10.6 0 0 1 12 6c6.5 0 10 6 10 6a13.6 13.6 0 0 1-3.2 3.9M6.6 6.9A13.4 13.4 0 0 0 2 12s3.5 6 10 6c1.5 0 2.9-.4 4.1-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m3 3 18 18"/></svg>
+          </button>
+          <button class="icon-btn" id="btnGlobalSearch" title="Buscar" aria-label="Buscar">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.5-4.5"/></svg>
+          </button>
+          <span class="notif-wrap">
+            <button class="icon-btn" id="btnNotifications" title="Alertas" aria-label="Alertas" aria-haspopup="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg>
+              <span class="icon-btn__badge" id="notificationsBadge">0</span>
+            </button>
+            <div class="notif-pop" id="notificationsPopover" hidden><!-- preenchido via js/modals.js --></div>
+          </span>
+          <button class="btn btn-primary" id="btnNewTransaction"><span class="hide-mobile">+ Nova Transação</span><span class="only-mobile">+</span></button>
+        </div>
+      </div>
+    </header>
+
+    <main id="appMain">
+
+      <!-- ============================ ABA INÍCIO ============================ -->
+      <section class="tab-panel is-active" data-panel="inicio">
+        <div class="page-head">
+          <div class="page-head__left">
+            <button class="back-btn" data-goto="inicio" title="Início" aria-label="Voltar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
+            </button>
+            <div>
+              <h1 class="page-title">Gestão Financeira</h1>
+              <p class="page-subtitle">Configure suas categorias e adicione a primeira receita para começar</p>
+            </div>
+          </div>
+
+          <div class="page-head__actions">
+            <button class="month-picker" id="btnMonthPicker" title="Escolher mês">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+              <span id="monthPickerLabel" class="month-picker__long">Mês: Dez 2026</span>
+              <span id="monthPickerLabelShort" class="month-picker__short">Dez 2026</span>
+              <span class="month-status-pill" id="monthStatusPill"></span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <input type="month" class="month-input-hidden" id="monthInput" aria-label="Selecionar mês" />
+            <button class="step-btn" id="btnPrevMonth" title="Mês anterior" aria-label="Mês anterior">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
+            </button>
+            <button class="step-btn" id="btnNextMonth" title="Próximo mês" aria-label="Próximo mês">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 6 6 6-6 6"/></svg>
+            </button>
+            <button class="btn btn-primary" id="btnAddRevenueTop">+ Adicionar Receita</button>
+            <div class="menu-wrap">
+              <button class="step-btn" id="btnHeadMenu" title="Mais opções" aria-label="Mais opções" aria-haspopup="menu">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+              </button>
+              <div class="dropdown-menu" id="headDropdown" role="menu" hidden>
+                <button data-action="goto-settings">Configurar Categorias</button>
+                <button data-action="export-json">Exportar Backup (.json)</button>
+                <button data-action="export-csv">Exportar CSV</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Faixa de estouro (Etapa 02) -->
+        <div class="overflow-banner" id="overflowBanner" hidden></div>
+
+        <div class="home-top" id="homeTop">
+        <!-- 5 KPIs -->
+        <section class="kpi-grid" data-slot="kpis">
+          <article class="card kpi-card kpi-card--clickable" data-kpi="receita" id="kpiReceitaCard" tabindex="0" role="button" title="Ver receitas deste mês">
+            <div class="kpi-card__top">
+              <span class="kpi-card__label">Receita Total</span>
+              <span class="kpi-pill kpi-pill--gray" id="kpiReceitaVar">--</span>
+            </div>
+            <strong class="kpi-card__value" id="kpiReceita">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card" data-kpi="despesas">
+            <div class="kpi-card__top">
+              <span class="kpi-card__label"><span class="hide-mobile">Despesas Alocadas</span><span class="only-mobile">Despesas</span></span>
+              <span class="kpi-pill" id="kpiDespesasPct">0%</span>
+            </div>
+            <strong class="kpi-card__value" id="kpiDespesas">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card" data-kpi="saldo">
+            <div class="kpi-card__top">
+              <span class="kpi-card__label"><span class="hide-mobile">Saldo Disponível</span><span class="only-mobile">Saldo Livre</span></span>
+              <span class="kpi-pill kpi-pill--green" id="kpiSaldoPill">0%</span>
+            </div>
+            <strong class="kpi-card__value" id="kpiSaldo">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card kpi-card--saved" data-kpi="economizado">
+            <div class="kpi-card__top">
+              <span class="kpi-card__label">Saldo Economizado</span>
+              <span class="kpi-card__icon" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><circle cx="17" cy="14.5" r="1.3" fill="currentColor" stroke="none"/></svg>
+              </span>
+            </div>
+            <strong class="kpi-card__value" id="kpiEconomizado">R$ 0,00</strong>
+            <span class="kpi-card__sub" id="kpiEconomizadoSub">Não inclui mês atual</span>
+          </article>
+          <article class="card kpi-card kpi-card--alerts" data-kpi="alertas">
+            <div class="kpi-card__top">
+              <span class="kpi-card__label" id="kpiAlertasLabel">Alertas</span>
+              <span class="alert-count-pill" id="kpiAlertasPill" hidden></span>
+            </div>
+            <strong class="kpi-card__value kpi-card__value--sm" id="kpiAlertas">0 Pendências</strong>
+          </article>
+        </section>
+
+        <!-- Área principal + lateral -->
+          <div class="home-main">
+            <p class="capacity-caption" id="capacityCaption">Capacidade total de receita: R$ 0,00 (0%)</p>
+            <div class="blocks-row">
+              <div class="vault-col" aria-hidden="true">
+                <svg class="vault-icon" width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="4" width="16" height="16" rx="2"/>
+                  <circle cx="12" cy="12" r="3.4"/>
+                  <circle cx="12" cy="12" r="1" fill="currentColor"/>
+                  <path d="M12 8.6v1.6M12 13.8v1.6M8.6 12h1.6M13.8 12h1.6"/>
+                  <circle cx="6.6" cy="6.6" r=".6" fill="currentColor"/><circle cx="17.4" cy="6.6" r=".6" fill="currentColor"/>
+                  <circle cx="6.6" cy="17.4" r=".6" fill="currentColor"/><circle cx="17.4" cy="17.4" r=".6" fill="currentColor"/>
+                </svg>
+                <span class="vault-label">RECEITA</span>
+                <div class="zoom-group">
+                  <button id="btnZoomIn" title="Ampliar blocos" aria-label="Ampliar blocos">+</button>
+                  <button id="btnZoomOut" title="Reduzir blocos" aria-label="Reduzir blocos">−</button>
+                </div>
+              </div>
+              <div id="blocksArea"><!-- preenchido via js/ui-dashboard.js --></div>
+            </div>
+            <div class="blocks-legend" id="blocksLegend"></div>
+          </div>
+
+          <aside class="card side-card">
+            <h2 class="card-title">Planejamento de Despesas</h2>
+            <div class="side-card__tools">
+              <button class="btn btn-secondary btn-sm" id="btnRemoveSelected" disabled>Remover Selecionada</button>
+              <button class="btn btn-secondary btn-sm" id="btnNewExpenseHome">+ Nova Despesa</button>
+              <button class="btn btn-secondary btn-sm" id="btnClearMonth" disabled>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6"/></svg>
+                Limpar Mês
+              </button>
+            </div>
+            <div class="sidebar-search-wrap">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.5-4.5"/></svg>
+              <input class="input sidebar-search-input" id="sidebarSearchInput" type="text" placeholder="Buscar..." autocomplete="off" />
+            </div>
+            <div id="expensePlanningBody"><!-- preenchido via js/ui-dashboard.js --></div>
+          </aside>
+        </div>
+
+        <!-- Faixa de meses -->
+        <div class="month-strip" id="monthStrip"><!-- preenchido via js/app.js --></div>
+
+        <!-- Próximos Vencimentos (mobile) -->
+        <section class="card upcoming-card" id="upcomingCard">
+          <div class="panel-card__head">
+            <h2 class="card-title">Próximos Vencimentos</h2>
+            <button class="link-btn" id="btnUpcomingSeeAll">Ver todos
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 6 6 6-6 6"/></svg>
+            </button>
+          </div>
+          <div id="upcomingList"><!-- via js/ui-dashboard.js --></div>
+        </section>
+
+        <!-- Painéis inferiores -->
+        <div class="bottom-grid">
+          <section class="card panel-card">
+            <div class="panel-card__head">
+              <h2 class="card-title">Despesas Recorrentes</h2>
+              <div class="panel-card__tools">
+                <span class="menu-wrap" id="quickAddWrap">
+                  <button class="btn btn-secondary btn-sm" id="btnAddRecurringExpense">Adicionar Rápido
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="dropdown-menu" id="quickAddMenu" hidden><!-- via js/ui-dashboard.js --></div>
+                </span>
+                <button class="btn btn-secondary btn-sm" id="btnRepeatPrevMonth" disabled>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+                  Repetir Mês Anterior
+                </button>
+              </div>
+            </div>
+            <div id="recurringExpensesBody"><!-- preenchido via js/app.js --></div>
+          </section>
+
+          <section class="card panel-card">
+            <div class="panel-card__head">
+              <h2 class="card-title">Linha do Tempo de Vencimentos</h2>
+              <div class="panel-card__tools">
+                <button class="month-picker" id="btnTimelineMonth" title="Escolher mês da linha do tempo">
+                  <span id="timelineMonthLabel">Dezembro 2026</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <input type="month" class="month-input-hidden" id="timelineMonthInput" aria-label="Mês da linha do tempo" />
+                <div class="zoom-group">
+                  <button id="btnTimelineZoomOut" title="Reduzir linha do tempo" aria-label="Menos detalhes">−</button>
+                  <button id="btnTimelineZoomIn" title="Ampliar linha do tempo" aria-label="Mais detalhes">+</button>
+                </div>
+              </div>
+            </div>
+            <div class="timeline">
+              <div class="timeline__labels" id="timelineLabels"></div>
+              <div class="timeline__body" id="timelineBody"><!-- preenchido via js/app.js --></div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ============================ RECORRENTES ============================ -->
+      <section class="tab-panel" data-panel="recorrentes" hidden>
+        <div class="page-head">
+          <div class="page-head__left">
+            <button class="back-btn" data-goto="inicio" title="Início" aria-label="Voltar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
+            </button>
+            <div>
+              <h1 class="page-title">Recorrentes e Parcelamentos</h1>
+              <p class="page-subtitle">Gerencie contas fixas mensais e compras parceladas automáticas</p>
+            </div>
+          </div>
+          <div class="page-head__actions">
+            <button class="btn btn-secondary" id="btnNewFixed">+ Nova Fixa</button>
+            <button class="btn btn-primary" id="btnNewInstallmentTab">+ Novo Parcelamento</button>
+          </div>
+        </div>
+
+        <div class="recur-seg" id="recurSegTabs" role="tablist" aria-label="Seções de recorrentes">
+          <button type="button" class="is-active" data-mseg="fixas" id="recurSegFixas">Fixas (R$ 0,00)</button>
+          <button type="button" data-mseg="parcelas" id="recurSegParcelas">Parcelas (R$ 0,00)</button>
+        </div>
+
+        <div class="recurring-grid" data-mseg="fixas">
+          <section class="card settings-card" data-sect="fixas">
+            <div class="settings-card__head">
+              <div>
+                <h2 class="card-title">Contas Fixas Mensais</h2>
+                <p class="card-subtitle">Repetidas automaticamente a cada novo mês</p>
+              </div>
+              <span class="total-pill" id="fixedExpensesTotal">R$ 0,00/mês</span>
+            </div>
+            <div class="fixed-table-head" aria-hidden="true">
+              <span>Categoria/Nome</span><span>Vencimento</span><span>Valor</span><span>Status</span><span>Ações</span>
+            </div>
+            <div id="fixedExpensesList"><!-- via js/ui-recurring.js --></div>
+
+            <div class="recur-quick-head">
+              <h3 class="card-title" style="font-size:14px;">Receitas Fixas</h3>
+              <button class="btn btn-secondary btn-sm" id="btnConfigFromRecurring">Gerenciar em Configurações</button>
+            </div>
+            <div id="fixedRevenuesList"><!-- via js/ui-recurring.js --></div>
+          </section>
+
+          <section class="card settings-card" data-sect="parcelas">
+            <div class="settings-card__head">
+              <div>
+                <h2 class="card-title">Compras Parceladas Ativas</h2>
+                <p class="card-subtitle">Lançamento automático nos próximos meses</p>
+              </div>
+              <span class="total-pill" id="installmentsTotal">R$ 0,00/mês</span>
+            </div>
+            <div id="installmentsList"><!-- via js/ui-recurring.js --></div>
+            <div id="finishedInstallmentsWrap"></div>
+          </section>
+        </div>
+
+        <section class="card commitment-card">
+          <div>
+            <h2 class="card-title" id="commitmentTitle">Compromisso Fixo Mensal Total: R$ 0,00/mês</h2>
+            <p class="card-subtitle">Ao editar uma conta fixa, você escolhe se altera apenas este mês ou também os próximos</p>
+          </div>
+          <p class="commitment-details" id="commitmentDetails">Contas Fixas: R$ 0,00 · Parcelas: R$ 0,00</p>
+        </section>
+      </section>
+
+      <!-- ============================ FLUXO DE CAIXA (Etapa 04) ============================ -->
+      <section class="tab-panel" data-panel="fluxo" hidden>
+        <div class="page-head">
+          <div class="page-head__left">
+            <button class="back-btn" data-goto="inicio" title="Início" aria-label="Voltar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
+            </button>
+            <div>
+              <h1 class="page-title">Fluxo de Caixa</h1>
+              <p class="page-subtitle">Lista completa de lançamentos, vencimentos e pagamentos do mês</p>
+            </div>
+          </div>
+          <div class="page-head__actions">
+            <button class="month-picker" id="fluxoMonthPicker" title="Escolher mês">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+              <span id="fluxoMonthLabel" class="month-picker__long">Mês: Dez 2026</span>
+              <span id="fluxoMonthLabelShort" class="month-picker__short">Dez 2026</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <input type="month" class="month-input-hidden" id="fluxoMonthInput" aria-label="Selecionar mês" />
+            <div class="step-group">
+              <button id="fluxoPrevMonth" title="Mês anterior" aria-label="Mês anterior">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
+              </button>
+              <button id="fluxoNextMonth" title="Próximo mês" aria-label="Próximo mês">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 6 6 6-6 6"/></svg>
+              </button>
+            </div>
+            <button class="btn btn-secondary" id="btnExportCSVFluxo">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              <span class="hide-mobile">Exportar </span>CSV
+            </button>
+          </div>
+        </div>
+
+        <section class="kpi-grid kpi-grid--fluxo">
+          <article class="card kpi-card fluxo-kpi">
+            <span class="kpi-card__label">Receita Total</span>
+            <strong class="kpi-card__value" id="fluxoKpiReceita">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card fluxo-kpi">
+            <span class="kpi-card__label">Total Despesas</span>
+            <strong class="kpi-card__value" id="fluxoKpiDespesas">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card fluxo-kpi">
+            <span class="kpi-card__label">Saldo do Mês</span>
+            <strong class="kpi-card__value" id="fluxoKpiSaldo">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card kpi-card--saved fluxo-kpi">
+            <span class="fluxo-kpi-label"><span class="kpi-card__icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><circle cx="17" cy="14.5" r="1.3" fill="currentColor" stroke="none"/></svg></span>Saldo Economizado</span>
+            <strong class="kpi-card__value" id="fluxoKpiSaved">R$ 0,00</strong>
+            <span class="kpi-card__sub" id="fluxoKpiSavedSub">Aguardando o primeiro mês fechado</span>
+          </article>
+        </section>
+
+        <section class="card fluxo-card">
+          <div class="fluxo-filters">
+            <div class="fluxo-pills" id="fluxoStatusPills">
+              <button class="fluxo-pill is-active" data-status="all">Todas</button>
+              <button class="fluxo-pill" data-status="pending">Pendentes</button>
+              <button class="fluxo-pill" data-status="overdue">Atrasadas</button>
+              <button class="fluxo-pill" data-status="paid">Pagas</button>
+            </div>
+            <div class="sidebar-search-wrap fluxo-search">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.5-4.5"/></svg>
+              <input class="input sidebar-search-input" id="fluxoSearchInput" type="text" placeholder="Buscar despesa..." autocomplete="off" />
+            </div>
+            <button class="row-icon-btn fluxo-filter-btn" id="btnFluxoFilterSheet" title="Filtrar e ordenar" aria-label="Filtrar e ordenar">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h11M19 7h1M4 17h5M13 17h7"/><circle cx="17" cy="7" r="2"/><circle cx="11" cy="17" r="2"/></svg>
+            </button>
+            <div class="fluxo-selects">
+              <div class="dd-wrap">
+                <button class="fluxo-select-box" id="fluxoSortBtn" aria-haspopup="listbox" title="Ordenar lançamentos">
+                  <span class="fluxo-select-prefix">Ordenar por:</span>
+                  <span class="fluxo-select-value" id="fluxoSortValue">Vencimento</span>
+                  <svg class="fluxo-select-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="dd-menu" id="fluxoSortMenu" role="listbox" hidden>
+                  <button type="button" data-sort="due-asc">Vencimento (mais próximo → mais distante)<span class="dd-check">✓</span></button>
+                  <button type="button" data-sort="due-desc">Vencimento (decrescente)<span class="dd-check">✓</span></button>
+                  <button type="button" data-sort="paid-desc">Data de Pagamento (mais recente → mais antiga)<span class="dd-check">✓</span></button>
+                  <button type="button" data-sort="amount-desc">Valor (maior → menor)<span class="dd-check">✓</span></button>
+                  <button type="button" data-sort="amount-asc">Valor (menor → maior)<span class="dd-check">✓</span></button>
+                  <button type="button" data-sort="name-asc">Descrição (A → Z)<span class="dd-check">✓</span></button>
+                  <button type="button" data-sort="status-asc">Status (Atrasadas → Pendentes → Pagas)<span class="dd-check">✓</span></button>
+                </div>
+              </div>
+              <div class="fluxo-select-box fluxo-select-box--select">
+                <span class="fluxo-select-prefix">Categoria:</span>
+                <select class="fluxo-native-select" id="fluxoCatSelect" aria-label="Filtrar por categoria">
+                  <option value="all">Todas</option>
+                </select>
+                <svg class="fluxo-select-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="fluxo-table-wrap" id="fluxoTableWrap">
+            <table class="fluxo-table">
+              <thead>
+                <tr>
+                  <th class="fluxo-th" data-sort="name">Descrição<span class="fluxo-th-arrow"></span></th>
+                  <th>Categoria</th>
+                  <th>Tipo / Parcela</th>
+                  <th class="fluxo-th" data-sort="due">Vencimento<span class="fluxo-th-arrow"></span></th>
+                  <th class="fluxo-th" data-sort="paid">Data Pagto.<span class="fluxo-th-arrow"></span></th>
+                  <th class="fluxo-th" data-sort="amount">Valor<span class="fluxo-th-arrow"></span></th>
+                  <th class="fluxo-th" data-sort="status">Status<span class="fluxo-th-arrow"></span></th>
+                  <th class="fluxo-th-actions">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="fluxoTableBody"></tbody>
+            </table>
+          </div>
+          <div class="fluxo-cards" id="fluxoCards"></div>
+          <div class="fluxo-footer" id="fluxoFooter" hidden></div>
+          <div class="fluxo-empty" id="fluxoEmpty" hidden>
+            <div class="empty-state">
+              <p class="empty-state__title">Nenhum lançamento encontrado</p>
+              <p class="empty-state__text">Ajuste a busca, o status ou a categoria para ver outros lançamentos.</p>
+              <button class="btn btn-secondary" id="fluxoClearFilters">Limpar filtros</button>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- ============================ RELATÓRIOS (Etapa 05) ============================ -->
+      <section class="tab-panel" data-panel="relatorios" hidden>
+        <div class="page-head">
+          <div class="page-head__left">
+            <button class="back-btn" data-goto="inicio" title="Início" aria-label="Voltar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
+            </button>
+            <div>
+              <h1 class="page-title">Relatórios</h1>
+              <p class="page-subtitle">Resumo visual por categoria, evolução mensal e exportação</p>
+            </div>
+          </div>
+          <div class="page-head__actions">
+            <button class="month-picker" id="reportMonthPicker" title="Escolher mês">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+              <span id="reportMonthLabel" class="month-picker__long">Mês: Dez 2026</span>
+              <span id="reportMonthLabelShort" class="month-picker__short">Dez 2026</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <input type="month" class="month-input-hidden" id="reportMonthInput" aria-label="Selecionar mês" />
+            <div class="step-group">
+              <button id="reportPrevMonth" title="Mês anterior" aria-label="Mês anterior">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
+              </button>
+              <button id="reportNextMonth" title="Próximo mês" aria-label="Próximo mês">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 6 6 6-6 6"/></svg>
+              </button>
+            </div>
+            <button class="btn btn-secondary" id="btnReportExportPNG">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 5-5 3 3 2-2 4 4"/></svg>
+              Exportar PNG
+            </button>
+            <button class="btn btn-primary" id="btnReportExportPDF">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              Exportar PDF
+            </button>
+          </div>
+        </div>
+
+        <section class="kpi-grid kpi-grid--fluxo">
+          <article class="card kpi-card fluxo-kpi report-kpi-hide-mobile">
+            <div class="kpi-card__top">
+              <span class="kpi-card__label">Receita Total</span>
+              <span class="kpi-pill kpi-pill--gray" id="reportKpiReceitaPill">--</span>
+            </div>
+            <strong class="kpi-card__value" id="reportKpiReceita">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card fluxo-kpi report-kpi-hide-mobile">
+            <div class="kpi-card__top">
+              <span class="kpi-card__label">Total Despesas</span>
+              <span class="kpi-pill kpi-pill--gray" id="reportKpiDespesasPill">--</span>
+            </div>
+            <strong class="kpi-card__value" id="reportKpiDespesas">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card fluxo-kpi">
+            <div class="kpi-card__top">
+              <span class="kpi-card__label">Saldo do Mês</span>
+              <span class="kpi-pill kpi-pill--gray" id="reportKpiSaldoPill">--</span>
+            </div>
+            <strong class="kpi-card__value" id="reportKpiSaldo">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card kpi-card--saved fluxo-kpi">
+            <span class="fluxo-kpi-label"><span class="kpi-card__icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><circle cx="17" cy="14.5" r="1.3" fill="currentColor" stroke="none"/></svg></span>Saldo Economizado</span>
+            <strong class="kpi-card__value" id="reportKpiSaved">R$ 0,00</strong>
+            <span class="kpi-card__sub" id="reportKpiSavedSub">Projeção após fechamento</span>
+          </article>
+        </section>
+
+        <div class="report-grid">
+          <section class="card report-chart-card">
+            <h2 class="card-title">Despesas por Categoria</h2>
+            <p class="card-subtitle" id="reportDonutSub">Dezembro 2026</p>
+            <div class="report-donut-area">
+              <div class="report-donut-wrap" id="reportDonutWrap">
+                <canvas id="reportDonut"></canvas>
+                <div class="chart-tooltip" id="reportDonutTip" hidden></div>
+              </div>
+              <div class="report-legend" id="reportDonutLegend"></div>
+            </div>
+          </section>
+
+          <section class="card report-chart-card">
+            <div class="report-chart-head">
+              <div>
+                <h2 class="card-title">Comparativo Mensal</h2>
+                <p class="card-subtitle">Receita × Despesa (Últimos 6 meses)</p>
+              </div>
+              <div class="report-bars-legend">
+                <span class="report-bars-legend__item"><i style="background:#7FD8AC"></i>Receita</span>
+                <span class="report-bars-legend__item"><i style="background:#8499F2"></i>Despesa</span>
+              </div>
+            </div>
+            <div class="report-bars-wrap" id="reportBarsWrap">
+              <canvas id="reportBars"></canvas>
+              <div class="chart-tooltip" id="reportBarsTip" hidden></div>
+            </div>
+          </section>
+        </div>
+
+        <section class="card export-card">
+          <div>
+            <h2 class="card-title">Exportar Relatório do Mês</h2>
+            <div class="export-card__controls">
+              <div class="report-type-toggle" id="reportTypeToggle">
+                <button type="button" class="is-active" data-type="completo">Completo (com gráfico de blocos)</button>
+                <button type="button" data-type="resumido">Resumido (indicadores e lista)</button>
+              </div>
+              <label class="rm-check-row"><input type="checkbox" id="reportIncludeSaved" checked /> Incluir Saldo Economizado</label>
+              <label class="rm-check-row"><input type="checkbox" id="reportIncludeTable" checked /> Incluir Tabela de Vencimentos</label>
+            </div>
+          </div>
+          <div class="export-card__actions">
+            <button class="btn btn-secondary" id="reportQuickPNG">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              Baixar PNG
+            </button>
+            <button class="btn btn-primary" id="reportQuickPDF">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              Baixar PDF
+            </button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ============================ ABA CONFIGURAÇÕES ============================ -->
+      
+      <section class="tab-panel" data-panel="configuracoes" hidden>
+        <div class="page-head">
+          <div class="page-head__left">
+            <button class="back-btn" data-goto="inicio" title="Início" aria-label="Voltar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
+            </button>
+            <div>
+              <h1 class="page-title">Configurações</h1>
+              <p class="page-subtitle">Personalize categorias, receitas padrão, regras de fechamento e backup de dados</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <!-- Coluna esquerda: Categorias e Cores -->
+          <section class="card settings-card settings-card--categories">
+            <h2 class="card-title">Categorias e Cores</h2>
+            <p class="card-subtitle">Cada bloco do gráfico usa a cor da sua categoria</p>
+
+            <form class="cat-form" id="categoryForm">
+              <input class="input input--grow" id="catNameInput" type="text" placeholder="Nome da categoria..." autocomplete="off" maxlength="40" />
+              <div class="color-palette" id="catPalette" role="radiogroup" aria-label="Cor da categoria"><!-- via js/ui-settings.js --></div>
+              <button class="btn btn-primary btn-sm" type="submit" id="btnAddCategory">+ Adicionar</button>
+            </form>
+
+            <div class="cat-list" id="categoryList"><!-- via js/ui-settings.js --></div>
+          </section>
+
+          <!-- Coluna direita: 3 cards -->
+          <div class="settings-col">
+            <section class="card settings-card">
+              <div class="settings-card__head">
+                <div>
+                  <h2 class="card-title">Receitas Padrão Mensais</h2>
+                  <p class="card-subtitle">Defina as receitas que se repetem automaticamente a cada mês</p>
+                </div>
+                <span class="total-pill" id="recurringRevenueTotal">Total: R$ 0,00/mês</span>
+              </div>
+              <div class="recur-list" id="recurringRevenueList"><!-- via js/ui-settings.js --></div>
+              <div class="settings-card__footer">
+                <button class="btn btn-secondary btn-sm" id="btnNewRecurringRevenue">+ Nova Receita Fixa</button>
+              </div>
+            </section>
+
+            <section class="card settings-card">
+              <h2 class="card-title">Fechamento do Mês e Saldo Economizado</h2>
+              <p class="card-subtitle">Ao finalizar o mês, a sobra soma (ou o vermelho subtrai) no Saldo Economizado</p>
+
+              <div class="field-row">
+                <span id="autoCloseLabel">Fechamento automático na virada do mês</span>
+                <label class="switch" aria-labelledby="autoCloseLabel">
+                  <input type="checkbox" id="autoCloseToggle" checked />
+                  <span class="switch__track"></span>
+                </label>
+              </div>
+
+              <div class="field-row field-row--input">
+                <label for="initialSavedBalanceInput">Saldo Economizado inicial:</label>
+                <input class="input input--money" id="initialSavedBalanceInput" type="text" inputmode="decimal" placeholder="R$ 0,00" />
+              </div>
+              <p class="saved-hint" id="savedBalanceHint"></p>
+
+              <div class="settings-card__footer">
+                <button class="btn btn-secondary btn-sm" id="btnCloseMonth">Fechar Mês Atual Agora</button>
+              </div>
+            </section>
+
+            <section class="card settings-card">
+              <h2 class="card-title">Dados e Backup</h2>
+              <p class="card-subtitle">Salvo localmente (pronto para migrar para nuvem)</p>
+              <div class="backup-actions">
+                <button class="btn btn-secondary btn-sm" id="btnExportJSON">Exportar Backup (.json)</button>
+                <button class="btn btn-secondary btn-sm" id="btnImportJSON">Importar Backup</button>
+                <button class="btn btn-secondary btn-sm" id="btnExportCSV">Exportar CSV</button>
+                <button class="btn btn-danger-outline btn-sm" id="btnResetAll">Zerar Todos os Dados</button>
+              </div>
+              <input type="file" id="importFileInput" accept=".json,application/json" hidden />
+            </section>
+
+            <section class="card settings-card pwa-card">
+              <div class="settings-card__head">
+                <div>
+                  <h2 class="card-title">Aplicativo (PWA)</h2>
+                  <p class="card-subtitle">Instale o CashFlow e use 100% offline</p>
+                </div>
+                <span class="pwa-pill" id="pwaInstalledPill" hidden>App instalado ✓</span>
+              </div>
+              <div id="pwaStatusArea"><!-- via js/pwa.js --></div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- NAVEGAÇÃO INFERIOR FIXA (CELULAR <= 900px) -->
+  <nav class="bottom-nav" aria-label="Navegação mobile">
+    <button class="bottom-nav__item is-active" data-tab="inicio">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1Z"/></svg>
+      Início
+    </button>
+    <button class="bottom-nav__item" data-tab="recorrentes">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+      Recorrentes
+    </button>
+    <button class="bottom-nav__item" data-tab="fluxo">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1" fill="currentColor"/><circle cx="3.5" cy="12" r="1" fill="currentColor"/><circle cx="3.5" cy="18" r="1" fill="currentColor"/></svg>
+      Fluxo
+    </button>
+    <button class="bottom-nav__item" data-tab="relatorios">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      Relatórios
+    </button>
+    <button class="bottom-nav__item" data-tab="configuracoes">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      Config
+    </button>
+  </nav>
+
+  <!-- MODAL GENÉRICO -->
+  <div class="modal-overlay" id="modalOverlay" hidden>
+    <div class="modal-card" id="modalCard" role="dialog" aria-modal="true"><!-- preenchido via js --></div>
+  </div>
+
+  <!-- TOASTS -->
+  <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
+
+  <!-- RELATÓRIO PARA IMPRESSÃO/PDF (visível apenas em @media print) -->
+  <div id="print-report-root" aria-hidden="true"></div>
+
+  <!-- SCRIPTS SEM ES MODULES (COMPATÍVEL COM file://) -->
+  <script src="js/storage.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/blocks.js"></script>
+  <script src="js/ui-recurring.js"></script>
+  <script src="js/modals.js"></script>
+  <script src="js/ui-dashboard.js"></script>
+  <script src="js/ui-cashflow.js"></script>
+  <script src="js/ui-reports.js"></script>
+  <script src="js/ui-settings.js"></script>
+  <script src="js/pwa.js"></script>
+  <script src="js/app.js"></script>
+</body>
 </html>

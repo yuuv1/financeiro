@@ -1,0 +1,89 @@
+/* ============================================================================
+   CASHFLOW — DESIGN TOKENS (CONTRATO VISUAL FIXO)
+   Não altere cores, raios de borda, sombras ou tipografia sem autorização.
+   ============================================================================ */
+:root {
+  /* Fundos e superfícies */
+  --bg-app: #E8ECEF;
+  --bg-surface: #FFFFFF;
+  --bg-shell: #F8F9FA;
+  --bg-subtle: #F3F5F7;
+  --bg-hover: #ECEFF2;
+
+  /* Bordas e divisores */
+  --border: #E2E6EA;
+  --border-strong: #CBD2D9;
+
+  /* Textos */
+  --text-primary: #111827;
+  --text-secondary: #4B5563;
+  --text-muted: #6B7280;
+  --text-inverse: #FFFFFF;
+
+  /* Acento principal */
+  --accent: #111827;
+  --accent-hover: #1F2937;
+
+  /* Status */
+  --status-ok: #10B981;
+  --status-ok-dark: #065F46;
+  --status-ok-bg: #ECFDF5;
+  --status-warn: #F59E0B;
+  --status-warn-bg: #FFFBEB;
+  --status-danger: #B91C1C;
+  --status-danger-crimson: #991B1B;
+  --status-danger-bg: #FEF2F2;
+  --status-danger-hatch: rgba(185, 28, 28, 0.08);
+
+  /* Paleta fixa de categorias */
+  --cat-blue: #2563EB;
+  --cat-emerald: #10B981;
+  --cat-orange: #F97316;
+  --cat-purple: #8B5CF6;
+  --cat-pink: #EC4899;
+  --cat-cyan: #06B6D4;
+  --cat-amber: #F59E0B;
+  --cat-gray: #64748B;
+  --cat-none: #6B7280;
+
+  /* Tipografia */
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-base: 14px;
+  --fs-md: 16px;
+  --fs-lg: 20px;
+  --fs-xl: 24px;
+
+  /* Espaçamento e raios */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  /* Sombras */
+  --shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.05);
+  --shadow-md: 0 6px 18px rgba(17, 24, 39, 0.08);
+
+  /* Dimensões fixas de layout */
+  --topbar-h: 64px;
+  --bottomnav-h: 64px;
+  --container-max: 1280px;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--fs-base);
+  -webkit-font-smoothing: antialiased;
+}
