@@ -486,38 +486,6 @@
   }
 
   /* ------------------------------------------------------ Dados e backup */
-  function buildCSV(data) {
-    function esc(val) {
-      var s = String(val == null ? "" : val);
-      if (s.indexOf(";") >= 0 || s.indexOf('"') >= 0 || s.indexOf("\n") >= 0) {
-        return '"' + s.replace(/"/g, '""') + '"';
-      }
-      return s;
-    }
-    function amountBR(v) {
-      var n = isFinite(v) ? v : 0;
-      return n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-    var lines = ["Tipo;Data;Nome;Categoria;Valor;Status"];
-    Object.keys(data.months).sort().forEach(function (key) {
-      var month = data.months[key];
-      (month.revenues || []).forEach(function (r) {
-        lines.push(["Receita", S.formatDateBR(r.date), esc(r.name), "", amountBR(r.amount), ""].join(";"));
-      });
-      (month.expenses || []).forEach(function (e) {
-        lines.push([
-          "Despesa",
-          S.formatDateBR(e.dueDate),
-          esc(e.name),
-          esc(S.categoryById(data, e.categoryId).name),
-          amountBR(e.amount),
-          e.status === "paid" ? "Paga" : "Pendente"
-        ].join(";"));
-      });
-    });
-    return "﻿" + lines.join("\r\n");
-  }
-
   function handleExportJSON() {
     storage.downloadFile(
       "cashflow-backup-" + todayFileStamp() + ".json",
@@ -528,11 +496,10 @@
   }
 
   function handleExportCSV() {
-    storage.downloadFile(
-      "cashflow-" + todayFileStamp() + ".csv",
-      buildCSV(db()),
-      "text/csv"
-    );
+    // CSV compartilhado da Etapa 04 (BOM, ";", pt-BR) — mesmo utilitário do Fluxo de Caixa.
+    if (window.CashFlow.exportCSV) {
+      window.CashFlow.exportCSV(db().settings.activeMonth);
+    }
     ctx.toast("CSV exportado.", "ok");
   }
 

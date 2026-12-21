@@ -241,6 +241,7 @@
     updatePrivacyUI();
     if (window.CashFlow.uiDashboard) window.CashFlow.uiDashboard.render(ctx);
     if (window.CashFlow.uiRecurring) window.CashFlow.uiRecurring.render(ctx);
+    if (window.CashFlow.uiCashflow) window.CashFlow.uiCashflow.render(ctx);
     if (window.CashFlow.uiSettings) window.CashFlow.uiSettings.render(ctx);
     updateNotificationsBadge();
     var label = $("monthPickerLabel");
@@ -370,6 +371,7 @@
     window.CashFlow.uiRecurring.bind(function () { return ctx; });
     window.CashFlow.modals.bind(function () { return ctx; });
     window.CashFlow.uiDashboard.bind(function () { return ctx; });
+    window.CashFlow.uiCashflow.bind(function () { return ctx; });
     bindEvents();
 
     if (window.CashFlow.uiDashboard) {

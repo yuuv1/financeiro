@@ -298,20 +298,120 @@
             </button>
             <div>
               <h1 class="page-title">Fluxo de Caixa</h1>
-              <p class="page-subtitle">Todos os lançamentos do mês em ordem cronológica</p>
+              <p class="page-subtitle">Lista completa de lançamentos, vencimentos e pagamentos do mês</p>
             </div>
           </div>
-        </div>
-        <div class="card placeholder-card">
-          <div class="placeholder-card__icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1" fill="currentColor"/><circle cx="3.5" cy="12" r="1" fill="currentColor"/><circle cx="3.5" cy="18" r="1" fill="currentColor"/></svg>
+          <div class="page-head__actions">
+            <button class="month-picker" id="fluxoMonthPicker" title="Escolher mês">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+              <span id="fluxoMonthLabel">Mês: Dez 2026</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <input type="month" class="month-input-hidden" id="fluxoMonthInput" aria-label="Selecionar mês" />
+            <div class="step-group">
+              <button id="fluxoPrevMonth" title="Mês anterior" aria-label="Mês anterior">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
+              </button>
+              <button id="fluxoNextMonth" title="Próximo mês" aria-label="Próximo mês">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 6 6 6-6 6"/></svg>
+              </button>
+            </div>
+            <button class="btn btn-secondary" id="btnExportCSVFluxo">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              Exportar CSV
+            </button>
           </div>
-          <h2>Fluxo de Caixa</h2>
-          <p>Esta aba será implementada na Etapa 04.</p>
         </div>
+
+        <section class="kpi-grid kpi-grid--fluxo">
+          <article class="card kpi-card fluxo-kpi">
+            <span class="kpi-card__label">Receita Total</span>
+            <strong class="kpi-card__value" id="fluxoKpiReceita">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card fluxo-kpi">
+            <span class="kpi-card__label">Total Despesas</span>
+            <strong class="kpi-card__value" id="fluxoKpiDespesas">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card fluxo-kpi">
+            <span class="kpi-card__label">Saldo do Mês</span>
+            <strong class="kpi-card__value" id="fluxoKpiSaldo">R$ 0,00</strong>
+          </article>
+          <article class="card kpi-card kpi-card--saved fluxo-kpi">
+            <span class="fluxo-kpi-label"><span class="kpi-card__icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><circle cx="17" cy="14.5" r="1.3" fill="currentColor" stroke="none"/></svg></span>Saldo Economizado</span>
+            <strong class="kpi-card__value" id="fluxoKpiSaved">R$ 0,00</strong>
+            <span class="kpi-card__sub" id="fluxoKpiSavedSub">Aguardando o primeiro mês fechado</span>
+          </article>
+        </section>
+
+        <section class="card fluxo-card">
+          <div class="fluxo-filters">
+            <div class="fluxo-pills" id="fluxoStatusPills">
+              <button class="fluxo-pill is-active" data-status="all">Todas</button>
+              <button class="fluxo-pill" data-status="pending">Pendentes</button>
+              <button class="fluxo-pill" data-status="overdue">Atrasadas</button>
+              <button class="fluxo-pill" data-status="paid">Pagas</button>
+            </div>
+            <div class="sidebar-search-wrap fluxo-search">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.5-4.5"/></svg>
+              <input class="input sidebar-search-input" id="fluxoSearchInput" type="text" placeholder="Buscar despesa..." autocomplete="off" />
+            </div>
+            <div class="fluxo-selects">
+              <div class="dd-wrap">
+                <button class="fluxo-select-box" id="fluxoSortBtn" aria-haspopup="listbox" title="Ordenar lançamentos">
+                  <span class="fluxo-select-prefix">Ordenar por:</span>
+                  <span class="fluxo-select-value" id="fluxoSortValue">Vencimento</span>
+                  <svg class="fluxo-select-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="dd-menu" id="fluxoSortMenu" role="listbox" hidden>
+                  <button type="button" data-sort="due-asc">Vencimento (mais próximo → mais distante)<span class="dd-check">✓</span></button>
+                  <button type="button" data-sort="due-desc">Vencimento (decrescente)<span class="dd-check">✓</span></button>
+                  <button type="button" data-sort="paid-desc">Data de Pagamento (mais recente → mais antiga)<span class="dd-check">✓</span></button>
+                  <button type="button" data-sort="amount-desc">Valor (maior → menor)<span class="dd-check">✓</span></button>
+                  <button type="button" data-sort="amount-asc">Valor (menor → maior)<span class="dd-check">✓</span></button>
+                  <button type="button" data-sort="name-asc">Descrição (A → Z)<span class="dd-check">✓</span></button>
+                  <button type="button" data-sort="status-asc">Status (Atrasadas → Pendentes → Pagas)<span class="dd-check">✓</span></button>
+                </div>
+              </div>
+              <div class="fluxo-select-box fluxo-select-box--select">
+                <span class="fluxo-select-prefix">Categoria:</span>
+                <select class="fluxo-native-select" id="fluxoCatSelect" aria-label="Filtrar por categoria">
+                  <option value="all">Todas</option>
+                </select>
+                <svg class="fluxo-select-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="fluxo-table-wrap" id="fluxoTableWrap">
+            <table class="fluxo-table">
+              <thead>
+                <tr>
+                  <th class="fluxo-th" data-sort="name">Descrição<span class="fluxo-th-arrow"></span></th>
+                  <th>Categoria</th>
+                  <th>Tipo / Parcela</th>
+                  <th class="fluxo-th" data-sort="due">Vencimento<span class="fluxo-th-arrow"></span></th>
+                  <th class="fluxo-th" data-sort="paid">Data Pagto.<span class="fluxo-th-arrow"></span></th>
+                  <th class="fluxo-th" data-sort="amount">Valor<span class="fluxo-th-arrow"></span></th>
+                  <th class="fluxo-th" data-sort="status">Status<span class="fluxo-th-arrow"></span></th>
+                  <th class="fluxo-th-actions">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="fluxoTableBody"></tbody>
+            </table>
+          </div>
+          <div class="fluxo-footer" id="fluxoFooter" hidden></div>
+          <div class="fluxo-empty" id="fluxoEmpty" hidden>
+            <div class="empty-state">
+              <p class="empty-state__title">Nenhum lançamento encontrado</p>
+              <p class="empty-state__text">Ajuste a busca, o status ou a categoria para ver outros lançamentos.</p>
+              <button class="btn btn-secondary" id="fluxoClearFilters">Limpar filtros</button>
+            </div>
+          </div>
+        </section>
       </section>
 
       <!-- ============================ RELATÓRIOS (Etapa 05) ============================ -->
+      
       <section class="tab-panel" data-panel="relatorios" hidden>
         <div class="page-head">
           <div class="page-head__left">
@@ -458,6 +558,7 @@
   <script src="js/ui-recurring.js"></script>
   <script src="js/modals.js"></script>
   <script src="js/ui-dashboard.js"></script>
+  <script src="js/ui-cashflow.js"></script>
   <script src="js/ui-settings.js"></script>
   <script src="js/app.js"></script>
 </body>
