@@ -63,7 +63,24 @@
   function fmtMoney(value, hidden) {
     if (hidden) return "R$ ••••";
     var v = isFiniteNumber(value) ? value : 0;
-    return "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    var prefix = v < 0 ? "- R$ " : "R$ ";
+    return prefix + Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  /**
+   * Moeda curta para blocos/listas densas: "R$ 2.400" (sem centavos quando
+   * o valor é inteiro; com centavos quando fracionado). Respeita a máscara.
+   */
+  function fmtMoneyShort(value, hidden) {
+    if (hidden) return "R$ ••••";
+    var v = isFiniteNumber(value) ? value : 0;
+    var prefix = v < 0 ? "- R$ " : "R$ ";
+    var abs = Math.abs(v);
+    var hasCents = Math.round(abs * 100) !== Math.round(abs) * 100;
+    return prefix + abs.toLocaleString("pt-BR", {
+      minimumFractionDigits: hasCents ? 2 : 0,
+      maximumFractionDigits: hasCents ? 2 : 0
+    });
   }
 
   /** Percentual seguro: nunca NaN/Infinity (receita zero => 0%). */
@@ -383,6 +400,64 @@
     return (month.expenses || []).filter(function (e) { return e.status !== "paid"; });
   }
 
+  /** Data de hoje no fuso local como "YYYY-MM-DD" (comparável lexicograficamente). */
+  function todayISO() {
+    var now = new Date();
+    return now.getFullYear() + "-" + pad2(now.getMonth() + 1) + "-" + pad2(now.getDate());
+  }
+
+  /**
+   * Status de exibição de uma despesa:
+   * "paid" | "overdue" (pendente com vencimento antes de hoje) | "pending".
+   */
+  function expenseDisplayStatus(expense, todayStr) {
+    if (!expense || expense.status === "paid") return "paid";
+    var today = todayStr || todayISO();
+    if (expense.dueDate && expense.dueDate < today) return "overdue";
+    return "pending";
+  }
+
+  function expenseStatusLabel(expense, todayStr) {
+    var s = expenseDisplayStatus(expense, todayStr);
+    if (s === "paid") return "Pago";
+    if (s === "overdue") return "Atrasado";
+    return "Pendente";
+  }
+
+  /** Contagem de alertas do mês: { overdue, pending, total } (total = não pagas). */
+  function countAlerts(db, key) {
+    var result = { overdue: 0, pending: 0, total: 0 };
+    var today = todayISO();
+    pendingExpenses(db, key).forEach(function (exp) {
+      if (expenseDisplayStatus(exp, today) === "overdue") result.overdue++;
+      else result.pending++;
+      result.total++;
+    });
+    return result;
+  }
+
+  /** Despesas atrasadas + pendentes vencendo em até `withinDays` dias (sininho). */
+  function urgentExpenses(db, withinDays) {
+    var today = todayISO();
+    var limitDate = new Date();
+    limitDate.setDate(limitDate.getDate() + (withinDays || 3));
+    var limit = limitDate.getFullYear() + "-" + pad2(limitDate.getMonth() + 1) + "-" + pad2(limitDate.getDate());
+    var list = [];
+    Object.keys(db.months).sort().forEach(function (key) {
+      (db.months[key].expenses || []).forEach(function (exp) {
+        if (exp.status === "paid" || !exp.dueDate) return;
+        var status = expenseDisplayStatus(exp, today);
+        if (status === "overdue" || exp.dueDate <= limit) {
+          list.push({ monthKey: key, expense: exp, displayStatus: status });
+        }
+      });
+    });
+    list.sort(function (a, b) {
+      return String(a.expense.dueDate).localeCompare(String(b.expense.dueDate));
+    });
+    return list;
+  }
+
   /* ------------------------------------------------------------- API pública */
   window.CashFlow = window.CashFlow || {};
   window.CashFlow.state = {
@@ -395,6 +470,12 @@
     pad2: pad2,
     parseMoneyInput: parseMoneyInput,
     fmtMoney: fmtMoney,
+    fmtMoneyShort: fmtMoneyShort,
+    todayISO: todayISO,
+    expenseDisplayStatus: expenseDisplayStatus,
+    expenseStatusLabel: expenseStatusLabel,
+    countAlerts: countAlerts,
+    urgentExpenses: urgentExpenses,
     safePercent: safePercent,
     fmtPercent: fmtPercent,
     currentMonthKey: currentMonthKey,
