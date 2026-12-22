@@ -65,6 +65,26 @@
     if (!canRegisterSW()) return;
     if (!("serviceWorker" in navigator)) return;
 
+    // Atualização AUTOMÁTICA: quando um novo Service Worker assume o controle
+    // (skipWaiting + clients.claim no sw.js), a página continua com o JS antigo
+    // em memória — sem reload, o app instalado parece "nunca atualizar".
+    // Como TODO estado do app é salvo em localStorage na hora, recarregar é
+    // seguro; só adiamos se houver modal aberto (aí fica o toast).
+    var hadController = !!navigator.serviceWorker.controller;
+    var reloadGuardAt = 0;
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (!hadController) { hadController = true; return; }   // 1ª visita: página já é nova
+      var now = Date.now();
+      if (now - reloadGuardAt < 15000) return;   // evita loop de reload
+      reloadGuardAt = now;
+      var overlay = document.getElementById("modalOverlay");
+      if (overlay && !overlay.hidden) {
+        showUpdateToast(null);   // formulário aberto: avisa e recarrega depois
+        return;
+      }
+      window.location.reload();
+    });
+
     window.addEventListener("load", function () {
       navigator.serviceWorker.register("./sw.js").then(function (reg) {
         swRegistration = reg;
@@ -76,17 +96,22 @@
           var worker = reg.installing;
           if (!worker) return;
           worker.addEventListener("statechange", function () {
-            if (worker.state === "installed" && navigator.serviceWorker.controller) {
+            if ((worker.state === "installed" || worker.state === "activating") &&
+                navigator.serviceWorker.controller) {
               showUpdateToast(worker);
             }
           });
         });
-        // Checa atualizações quando a aba volta a ficar visível.
+        // Checa atualizações quando a aba volta a ficar visível, ao voltar a
+        // internet e a cada 30 min (importante p/ PWA instalado no celular).
+        var tryUpdate = function () {
+          if (reg.update) { try { reg.update(); } catch (e) { /* noop */ } }
+        };
         document.addEventListener("visibilitychange", function () {
-          if (document.visibilityState === "visible" && reg.update) {
-            try { reg.update(); } catch (e) { /* noop */ }
-          }
+          if (document.visibilityState === "visible") tryUpdate();
         });
+        window.addEventListener("online", tryUpdate);
+        setInterval(tryUpdate, 30 * 60 * 1000);
       }).catch(function () {
         // Silencioso: o app continua funcionando normalmente (apenas online).
       });

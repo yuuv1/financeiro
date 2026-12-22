@@ -1,0 +1,11 @@
+{
+  "name": "cashflow-tests",
+  "private": true,
+  "description": "Suítes de teste do CashFlow (sync via rede fake + DOM via jsdom)",
+  "scripts": {
+    "test": "node test-sync.js && node test-dom.js"
+  },
+  "devDependencies": {
+    "jsdom": "^29.0.0"
+  }
+}
