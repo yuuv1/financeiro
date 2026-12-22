@@ -55,8 +55,16 @@
   /**
    * Salva o estado completo. Adiciona schemaVersion e exportedAt na cópia
    * gravada (o objeto em memória do app não é alterado).
+   *
+   * opts.track === false → salvamento ESTRUTURAL (abrir o app, trocar de mês):
+   * grava local mas NÃO mexe no relógio do LWW nem marca pendente. Só EDIÇÃO
+   * REAL do usuário pode tornar este aparelho "o mais novo" — senão o aparelho
+   * que abriu o app por último venceria a comparação e ignoraria as mudanças
+   * feitas no outro aparelho (bug de 2026-12: "atualizei no PC e o celular não
+   * atualizou").
    */
-  function saveAll(data) {
+  function saveAll(data, opts) {
+    opts = opts || {};
     try {
       var copy = JSON.parse(JSON.stringify(data));
       copy.schemaVersion = SCHEMA_VERSION;
@@ -65,7 +73,7 @@
       // Nuvem: gravação local primeiro; o push é agendado (offline-first).
       // Durante a adoção de um doc remoto não há o que subir (senão viraria loop).
       try {
-        if (!applyingRemote) {
+        if (!applyingRemote && opts.track !== false) {
           var meta = getSyncMeta();
           meta.docUpdatedAt = nowISO();
           saveSyncMeta(meta);
@@ -243,6 +251,7 @@
     // defasado logo após entrar/sair da conta (o sync roda em seguida).
     snapshot.configured = !!(cloud() && cloud().isConfigured());
     snapshot.authed = !!session;
+    snapshot.pending = !!getSyncMeta().dirty;   // lido do meta (fonte da verdade)
     if (!snapshot.configured) {
       snapshot.state = "unconfigured";
     } else if (snapshot.authed && (snapshot.state === "unconfigured" || snapshot.state === "auth")) {
@@ -311,7 +320,17 @@
         syncStatus.authed = true;
         return syncNow().then(function () { return result; });
       }
-      return result;   // precisa confirmar e-mail
+      // Alguns servidores não devolvem sessão no cadastro mesmo já confirmada:
+      // tenta entrar direto; só se não der é que pedimos confirmação de e-mail.
+      return c.signIn(email, password).then(function (session) {
+        setMeta("cloudSession", session);
+        syncStatus.authed = true;
+        return syncNow().then(function () {
+          return { session: session, needsConfirm: false };
+        });
+      }, function () {
+        return result;   // precisa confirmar e-mail
+      });
     });
   }
 
@@ -362,7 +381,12 @@
       var meta = getSyncMeta();
       var localUpdatedAt = toMillis(meta.docUpdatedAt);
 
-      if (remote && toMillis(remote.updatedAt) > localUpdatedAt) {
+      // Adota o remoto quando ele é mais novo OU quando ESTE aparelho nunca
+      // sincronizou (rev 0): no primeiro login a nuvem é a verdade — inclusive
+      // para recuperar aparelhos que rodaram a versão antiga do bug do LWW
+      // (relógio local "falso" da hora de abrir o app).
+      var neverSynced = !meta.rev;
+      if (remote && (neverSynced || toMillis(remote.updatedAt) > localUpdatedAt)) {
         // Nuvem mais nova → adota (o handler do app normaliza e re-renderiza).
         if (typeof remoteDocHandler === "function" && remote.doc) {
           applyingRemote = true;
@@ -437,7 +461,13 @@
       window.addEventListener("online", function () { syncNow(); });
       window.addEventListener("offline", function () { setSyncState("offline"); });
       document.addEventListener("visibilitychange", function () {
-        if (document.visibilityState === "visible") syncNow();
+        if (document.visibilityState === "visible") {
+          syncNow();
+        } else if (syncStatus.pending) {
+          // Saiu do app com alteração pendente: tenta subir já (offline-first,
+          // mas sem deixar a última edição presa no debounce de 900ms).
+          syncNow();
+        }
       });
       setInterval(function () {
         if (typeof document === "undefined" || document.visibilityState === "visible") syncNow();
