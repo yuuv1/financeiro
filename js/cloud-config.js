@@ -8,7 +8,7 @@
    ============================================================================ */
 window.CashFlow = window.CashFlow || {};
 window.CashFlow.cloudConfig = {
-  url: "https://eanixnbbnypueplifvap.supabase.co",
-  anonKey: "",              // publishable key — preenchida no provisionamento
-  table: "app_docs"         // 1 linha por usuário: doc completo do app
+  url: "https://muktpljlzzavcvhqdxco.supabase.co",
+  anonKey: "sb_publishable_aZC_ji8EyYJOviGlZX0AxQ_md_gWlVT",              // publishable key — preenchida no provisionamento
+  table: "cashflow_docs"         // 1 linha por usuário: doc completo do app
 };
