@@ -11,7 +11,7 @@
    - Todos os caminhos são relativos (./...): funciona na raiz do domínio
      ou em subpasta (ex.: usuario.github.io/cashflow/).
    ============================================================================ */
-const CACHE_NAME = 'cashflow-v2';   // v2: tema claro/escuro (Aparência)
+const CACHE_NAME = 'cashflow-v3';   // v3: tema + sincronização na nuvem
 
 const APP_SHELL = [
   './',
@@ -20,6 +20,10 @@ const APP_SHELL = [
   './css/tokens.css',
   './css/style.css',
   './js/storage.js',
+  './js/cloud-config.js',
+  './js/cloud.js',
+  './js/cloud-ui.js',
+  './js/theme.js',
   './js/state.js',
   './js/blocks.js',
   './js/ui-recurring.js',
@@ -31,6 +35,7 @@ const APP_SHELL = [
   './js/pwa.js',
   './js/app.js',
   './assets/icons/icon-192.png',
+  './assets/icons/icon-192-maskable.png',
   './assets/icons/icon-512.png',
   './assets/icons/icon-maskable-512.png',
   './assets/icons/apple-touch-icon.png',

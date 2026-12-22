@@ -10,10 +10,16 @@
    rede (fetch/SDK) — nenhuma tela precisa mudar:
    1) loadAll()        → SELECT/GET do documento completo do usuário;
    2) saveAll(data)    → UPSERT/PUT do documento completo (mesmo formato);
-   3) resetAll()       → DELETE dos dados do usuário;
+   3) resetAll()       → zera tudo (grava doc vazio; propaga na nuvem);
    4) exportJSON(data) → pode continuar local (gera o arquivo de backup);
    5) importJSON(text) → pode continuar local (valida o backup importado).
    Os utilitários de download (downloadFile/downloadBlob) continuam locais.
+
+   SINCRONIZAÇÃO NA NUVEM (2026): este arquivo também ORQUESTRA quando o
+   documento vai/vém da nuvem (js/cloud.js só fala HTTP). Offline-first:
+   salvar grava local na hora e agenda o push; syncNow() faz pull-then-push
+   com "última escrita vence" (LWW). Sessão e metadados de sync moram no
+   meta store deste arquivo (localStorage continua só aqui).
    ============================================================================ */
 (function () {
   "use strict";
@@ -56,6 +62,16 @@
       copy.schemaVersion = SCHEMA_VERSION;
       copy.exportedAt = nowISO();
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(copy));
+      // Nuvem: gravação local primeiro; o push é agendado (offline-first).
+      // Durante a adoção de um doc remoto não há o que subir (senão viraria loop).
+      try {
+        if (!applyingRemote) {
+          var meta = getSyncMeta();
+          meta.docUpdatedAt = nowISO();
+          saveSyncMeta(meta);
+          schedulePush();
+        }
+      } catch (e2) { /* sync nunca quebra o salvamento local */ }
       return true;
     } catch (e) {
       return false;
@@ -130,9 +146,14 @@
   }
 
   /** Apaga todos os dados salvos (volta ao estado virgem). */
+  /**
+   * Zera TUDO gravando um documento vazio válido (em vez de apagar a chave):
+   * assim a limpeza também sobe para a nuvem e chega aos outros aparelhos.
+   * Se apenas apagasse a chave, o doc antigo voltaria no próximo pull.
+   */
   function resetAll() {
     try {
-      window.localStorage.removeItem(STORAGE_KEY);
+      saveAll(normalize({}));
       return true;
     } catch (e) {
       return false;
@@ -179,6 +200,253 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 500);
   }
 
+  /* ============================================ Sincronização na nuvem (LWW) */
+  var SYNC_INTERVAL_MS = 60 * 1000;   // puxa novidades a cada minuto
+  var PUSH_DEBOUNCE_MS = 900;         // agrupa salvamentos rápidos
+  var syncStatus = {
+    configured: false,
+    authed: false,
+    online: true,
+    state: "unconfigured",   // unconfigured | auth | offline | syncing | synced | error
+    lastSyncAt: null,
+    lastError: "",
+    pending: false
+  };
+  var statusListeners = [];
+  var remoteDocHandler = null;
+  var applyingRemote = false;
+  var pushTimer = null;
+  var syncInFlight = null;
+  var syncStarted = false;
+
+  function notifyStatus() {
+    syncStatus.online = (typeof navigator !== "undefined" && navigator.onLine !== false);
+    var snapshot = getSyncStatus();
+    statusListeners.forEach(function (cb) {
+      try { cb(snapshot); } catch (e) { /* listener com erro não interrompe */ }
+    });
+  }
+
+  function setSyncState(state, errorMsg) {
+    syncStatus.state = state;
+    syncStatus.lastError = errorMsg ? String(errorMsg) : "";
+    if (state === "synced") syncStatus.lastSyncAt = nowISO();
+    notifyStatus();
+  }
+
+  function getSyncStatus() {
+    var snapshot = JSON.parse(JSON.stringify(syncStatus));
+    snapshot.online = (typeof navigator !== "undefined" && navigator.onLine !== false);
+    var session = getSession();
+    snapshot.email = (session && session.user && session.user.email) || "";
+    // configured/authed são lidos AO VIVO: o cache do syncStatus pode estar
+    // defasado logo após entrar/sair da conta (o sync roda em seguida).
+    snapshot.configured = !!(cloud() && cloud().isConfigured());
+    snapshot.authed = !!session;
+    if (!snapshot.configured) {
+      snapshot.state = "unconfigured";
+    } else if (snapshot.authed && (snapshot.state === "unconfigured" || snapshot.state === "auth")) {
+      snapshot.state = "synced";   // sessão ativa sem pendência conhecida
+    }
+    return snapshot;
+  }
+
+  function onSyncStatus(cb) {
+    if (typeof cb === "function") statusListeners.push(cb);
+  }
+
+  function setRemoteDocHandler(fn) {
+    remoteDocHandler = typeof fn === "function" ? fn : null;
+  }
+
+  function getSyncMeta() {
+    var meta = getMeta("cloudSync");
+    return meta && typeof meta === "object" ? meta : { docUpdatedAt: "", rev: 0, dirty: false };
+  }
+
+  function saveSyncMeta(meta) {
+    setMeta("cloudSync", meta);
+    syncStatus.pending = !!meta.dirty;
+  }
+
+  function getSession() {
+    var s = getMeta("cloudSession");
+    return s && typeof s === "object" && s.access_token ? s : null;
+  }
+
+  function deviceId() {
+    var id = getMeta("deviceId");
+    if (!id) {
+      id = "dev-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      setMeta("deviceId", id);
+    }
+    return id;
+  }
+
+  function cloud() { return window.CashFlow && window.CashFlow.cloud; }
+
+  function toMillis(iso) {
+    var t = Date.parse(iso || "");
+    return isFinite(t) ? t : 0;
+  }
+
+  /** Login (e-mail/senha). Sucesso → sincroniza e adota o doc mais novo. */
+  function signIn(email, password) {
+    var c = cloud();
+    if (!c || !c.isConfigured()) return Promise.reject(new Error("Nuvem não configurada."));
+    return c.signIn(email, password).then(function (session) {
+      setMeta("cloudSession", session);
+      syncStatus.authed = true;
+      return syncNow().then(function () { return session; });
+    });
+  }
+
+  /** Cria conta; se já vier confirmada, já salva o doc atual na nuvem. */
+  function signUp(email, password) {
+    var c = cloud();
+    if (!c || !c.isConfigured()) return Promise.reject(new Error("Nuvem não configurada."));
+    return c.signUp(email, password).then(function (result) {
+      if (result.session) {
+        setMeta("cloudSession", result.session);
+        syncStatus.authed = true;
+        return syncNow().then(function () { return result; });
+      }
+      return result;   // precisa confirmar e-mail
+    });
+  }
+
+  function signOut() {
+    var session = getSession();
+    var c = cloud();
+    var done = function () {
+      setMeta("cloudSession", null);
+      syncStatus.authed = false;
+      setSyncState("auth");
+    };
+    if (c && session) {
+      return c.signOut(session).then(done, done);
+    }
+    done();
+    return Promise.resolve(true);
+  }
+
+  /**
+   * Um ciclo de sincronização: pull → adota se a nuvem for mais nova; senão
+   * push do documento local (quando sujo/novo). Nunca quebra o app.
+   */
+  function syncNow() {
+    if (syncInFlight) return syncInFlight;
+    var c = cloud();
+    syncStatus.configured = !!(c && c.isConfigured());
+
+    if (!c || !c.isConfigured()) {
+      setSyncState("unconfigured");
+      return Promise.resolve(false);
+    }
+    var session = getSession();
+    syncStatus.authed = !!session;
+    if (!session) {
+      setSyncState("auth");
+      return Promise.resolve(false);
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setSyncState("offline");
+      return Promise.resolve(false);
+    }
+
+    setSyncState("syncing");
+    syncInFlight = c.ensureSession(session).then(function (fresh) {
+      if (fresh !== session) setMeta("cloudSession", fresh);
+      return c.pullDoc(fresh);
+    }).then(function (remote) {
+      var meta = getSyncMeta();
+      var localUpdatedAt = toMillis(meta.docUpdatedAt);
+
+      if (remote && toMillis(remote.updatedAt) > localUpdatedAt) {
+        // Nuvem mais nova → adota (o handler do app normaliza e re-renderiza).
+        if (typeof remoteDocHandler === "function" && remote.doc) {
+          applyingRemote = true;
+          try { remoteDocHandler(remote.doc); } finally { applyingRemote = false; }
+        }
+        saveSyncMeta({ docUpdatedAt: remote.updatedAt, rev: remote.rev || 0, dirty: false });
+        setSyncState("synced");
+        return true;
+      }
+
+      var local = loadAll(function () { return null; });
+      if (local && (meta.dirty || !remote || localUpdatedAt > toMillis(remote.updatedAt))) {
+        var when = meta.docUpdatedAt || nowISO();
+        var rev = (remote && remote.rev ? remote.rev : 0) + 1;
+        return c.pushDoc(getSession(), local, when, rev, deviceId()).then(function () {
+          saveSyncMeta({ docUpdatedAt: when, rev: rev, dirty: false });
+          setSyncState("synced");
+          return true;
+        });
+      }
+
+      saveSyncMeta({
+        docUpdatedAt: meta.docUpdatedAt || (remote ? remote.updatedAt : ""),
+        rev: remote ? remote.rev : meta.rev,
+        dirty: false
+      });
+      setSyncState("synced");
+      return true;
+    }).catch(function (err) {
+      var status = err && err.status;
+      if (status === 401 || status === 403) {
+        setMeta("cloudSession", null);
+        syncStatus.authed = false;
+        setSyncState("auth", err.message);
+      } else if (status === 0 || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+        setSyncState("offline");
+      } else {
+        setSyncState("error", err && err.message);
+      }
+      return false;
+    }).then(function (result) {
+      syncInFlight = null;
+      return result;
+    }, function (err) {
+      syncInFlight = null;
+      throw err;
+    });
+    return syncInFlight;
+  }
+
+  /** Agenda um push (offline-first: o local já está salvo). */
+  function schedulePush() {
+    if (applyingRemote) return;          // acabou de adotar o doc da nuvem
+    var meta = getSyncMeta();
+    meta.dirty = true;
+    saveSyncMeta(meta);
+    if (pushTimer) clearTimeout(pushTimer);
+    pushTimer = setTimeout(function () {
+      pushTimer = null;
+      syncNow();
+    }, PUSH_DEBOUNCE_MS);
+  }
+
+  /** Liga os gatilhos automáticos: online/aba visível/a cada minuto. */
+  function startSync() {
+    if (syncStarted) return;
+    syncStarted = true;
+    syncStatus.configured = !!(cloud() && cloud().isConfigured());
+    syncStatus.authed = !!getSession();
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("online", function () { syncNow(); });
+      window.addEventListener("offline", function () { setSyncState("offline"); });
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") syncNow();
+      });
+      setInterval(function () {
+        if (typeof document === "undefined" || document.visibilityState === "visible") syncNow();
+      }, SYNC_INTERVAL_MS);
+    }
+    syncNow();
+    notifyStatus();
+  }
+
   window.CashFlow = window.CashFlow || {};
   window.CashFlow.storage = {
     STORAGE_KEY: STORAGE_KEY,
@@ -192,6 +460,14 @@
     downloadFile: downloadFile,
     downloadBlob: downloadBlob,
     getMeta: getMeta,
-    setMeta: setMeta
+    setMeta: setMeta,
+    signIn: signIn,
+    signUp: signUp,
+    signOut: signOut,
+    syncNow: syncNow,
+    startSync: startSync,
+    getSyncStatus: getSyncStatus,
+    onSyncStatus: onSyncStatus,
+    setRemoteDocHandler: setRemoteDocHandler
   };
 })();

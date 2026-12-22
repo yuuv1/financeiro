@@ -3,6 +3,7 @@
   "short_name": "CashFlow",
   "description": "Controle financeiro mensal com blocos proporcionais, vencimentos e relatórios offline.",
   "lang": "pt-BR",
+  "id": "cashflow-app",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
