@@ -27,8 +27,8 @@
   function activeKey() { return db.settings.activeMonth; }
 
   /* --------------------------------------------------------- Persistência */
-  function save() {
-    storage.saveAll(db);
+  function save(opts) {
+    storage.saveAll(db, opts);
   }
 
   function replaceData(newData) {
@@ -53,7 +53,7 @@
     S.applyAutoClose(db);
     S.ensureMonth(db, key);
     S.generateAllRecurring(db, key);
-    save();
+    save({ track: false });   // estrutural: não vence o LWW do outro aparelho
   }
 
   function setActiveMonth(key) {
@@ -63,7 +63,7 @@
       window.CashFlow.uiDashboard.setSelectedExpense(null);
     }
     prepareActiveMonth();
-    save();
+    save({ track: false });   // estrutural: trocar de mês não é edição
     if (window.CashFlow.uiDashboard) {
       window.CashFlow.uiDashboard.setTimelineMonth(key);
     }
@@ -450,7 +450,7 @@
     }
     var pastWithData = db.settings.autoCloseMonth ? openPastMonthsWithData() : [];
     prepareActiveMonth();
-    save();
+    save({ track: false });   // abrir o app NÃO conta como edição (bug do LWW)
     var autoClosed = pastWithData.filter(function (key) {
       var m = S.getMonth(db, key);
       return m && m.status === "closed";
