@@ -465,6 +465,17 @@
     if (window.CashFlow.pwa && window.CashFlow.pwa.bind) {
       window.CashFlow.pwa.bind(function () { return ctx; });
     }
+
+    // Nuvem: adota o documento mais novo vindo da sincronização (LWW) e
+    // re-renderiza; liga o card de Configurações e os gatilhos automáticos.
+    storage.setRemoteDocHandler(function (remoteDoc) {
+      replaceData(remoteDoc);
+    });
+    if (window.CashFlow.cloudUI && window.CashFlow.cloudUI.bind) {
+      window.CashFlow.cloudUI.bind();
+    }
+    storage.startSync();
+
     bindEvents();
 
     if (window.CashFlow.uiDashboard) {
