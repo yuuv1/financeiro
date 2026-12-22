@@ -1,6 +1,9 @@
 /* ============================================================================
    CASHFLOW — DESIGN TOKENS (CONTRATO VISUAL FIXO)
    Não altere cores, raios de borda, sombras ou tipografia sem autorização.
+   O tema ESCURO ([data-theme="dark"], seção ao final) foi solicitado pelo
+   usuário: ele apenas espelha os mesmos tokens semânticos em tons escuros —
+   os valores do tema claro abaixo continuam intactos.
    ============================================================================ */
 :root {
   /* Fundos e superfícies */
@@ -75,6 +78,50 @@
   --topbar-h: 64px;
   --bottomnav-h: 64px;
   --container-max: 1280px;
+
+  /* Superfícies compostas e controles (valores fixados do tema claro) */
+  --white: #FFFFFF;
+  --bg-chip: #EEF1F4;
+  --border-control: #D8DEE5;
+  --border-dashed: #D3DAE2;
+  --divider: #EFF2F5;
+  --grid-line: #EDF0F3;
+  --track-fill: #E5EAF0;
+  --placeholder: #E8ECF1;
+  --pill-neutral-bg: #E6E9EE;
+  --icon-muted: #9AA5B1;
+  --text-control: #374151;
+  --overlay: rgba(17, 24, 39, 0.45);
+
+  /* Pílulas de status (pago/pendente/atrasado e variações) */
+  --pill-ok-bg: #DAF6E7;
+  --pill-ok-fg: #14532D;
+  --pill-info-bg: #DCFCE7;
+  --pill-info-fg: #15803D;
+  --pill-warn-bg: #FEF3C7;
+  --pill-warn-fg: #B45309;
+  --pill-danger-bg: #FCE0DD;
+  --pill-danger-fg: #9B2C2C;
+  --alert-border: #FECACA;
+  --alert-fg: #991B1B;
+  --ok-strong-fg: #047857;
+  --ok-strong-border: #6EE7B7;
+  --seg-danger-border: #FCA5A5;
+  --pill-indigo-bg: #E0E7FF;
+  --pill-indigo-fg: #3730A3;
+  --pill-red-bg: #FEE2E2;
+  --pill-amber-border: #FDE68A;
+  --pill-amber-fg: #92400E;
+
+  /* Saldo Economizado (verde suave) */
+  --saved-bg: #F2FBF6;
+  --saved-border: #C9EAD8;
+  --saved-fg: #5F8A72;
+
+  /* Blocos proporcionais: zona livre e zona de estouro */
+  --free-bg: #F4FBF7;
+  --free-border: #A9DDBE;
+  --over-bg: #FBF1F1;
 }
 
 * { box-sizing: border-box; }
@@ -86,4 +133,91 @@ html, body {
   font-family: var(--font-sans);
   font-size: var(--fs-base);
   -webkit-font-smoothing: antialiased;
+}
+
+/* ============================================================================
+   TEMA ESCURO — espelho semântico dos tokens acima (selecionado em
+   Configurações > Aparência; aplicado em <html data-theme="dark">).
+   Cores de categoria (--cat-*) e a paleta carmesim do estouro permanecem.
+   ============================================================================ */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Fundos e superfícies */
+  --bg-app: #0E1319;
+  --bg-shell: #141A22;
+  --bg-surface: #1B222B;
+  --bg-subtle: #212A34;
+  --bg-hover: #28323E;
+  --white: #1B222B;
+  --bg-chip: #242D38;
+
+  /* Bordas e divisores */
+  --border: #2C3540;
+  --border-strong: #3C4754;
+  --border-control: #39434F;
+  --border-dashed: #3D4753;
+  --divider: #29323C;
+  --grid-line: #272F39;
+  --track-fill: #2A333E;
+  --placeholder: #2A333E;
+  --pill-neutral-bg: #2A333E;
+
+  /* Textos */
+  --text-primary: #EEF2F7;
+  --text-secondary: #B4BECA;
+  --text-muted: #8A96A3;
+  --text-inverse: #111827;
+  --text-control: #D7DDE5;
+  --icon-muted: #7B8794;
+
+  /* Acento principal (inverte: claro sobre escuro) */
+  --accent: #EEF2F7;
+  --accent-hover: #D8DFE8;
+
+  /* Status */
+  --status-ok: #34D399;
+  --status-ok-dark: #6EE7B7;
+  --status-ok-bg: #12281E;
+  --status-warn: #FBBF24;
+  --status-warn-bg: #2B2210;
+  --status-danger: #F87171;
+  --status-danger-crimson: #E5484D;
+  --status-danger-bg: #2B1618;
+  --status-danger-hatch: rgba(248, 113, 113, 0.10);
+
+  /* Pílulas de status */
+  --pill-ok-bg: #143125;
+  --pill-ok-fg: #83E3BC;
+  --pill-info-bg: #143022;
+  --pill-info-fg: #86E7B0;
+  --pill-warn-bg: #2E2410;
+  --pill-warn-fg: #F0C169;
+  --pill-danger-bg: #331A1D;
+  --pill-danger-fg: #F2A3A0;
+  --alert-border: #55282B;
+  --alert-fg: #EE9295;
+  --ok-strong-fg: #7FE0B8;
+  --ok-strong-border: #2E6B50;
+  --seg-danger-border: #6E3336;
+  --pill-indigo-bg: #232B4C;
+  --pill-indigo-fg: #B4C0FF;
+  --pill-red-bg: #3A1D20;
+  --pill-amber-border: #6B5A22;
+  --pill-amber-fg: #F5D682;
+
+  /* Saldo Economizado */
+  --saved-bg: #142A1F;
+  --saved-border: #264B3B;
+  --saved-fg: #85BBA0;
+
+  /* Blocos proporcionais */
+  --free-bg: #16251C;
+  --free-border: #2F5B45;
+  --over-bg: #251618;
+
+  /* Overlay e sombras */
+  --overlay: rgba(5, 8, 12, 0.62);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.5);
 }

@@ -40,6 +40,16 @@
 
   function db() { return ctx.getDB(); }
   function $(id) { return document.getElementById(id); }
+
+  /** Cor de um token CSS do tema vigente (canvas não herda variáveis). */
+  function cssVar(name, fallback) {
+    try {
+      var v = getComputedStyle(document.documentElement).getPropertyValue(name);
+      return (v && v.trim()) || fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
   function activeKey() { return db().settings.activeMonth; }
   function hidden() { return !!db().settings.privacyHidden; }
   function money(v, forceHidden) {
@@ -221,13 +231,13 @@
     if (!data.categories.length) {
       // Estado vazio elegante: anel tracejado
       g.setLineDash([6, 7]);
-      g.strokeStyle = "#D3DAE2";
+      g.strokeStyle = cssVar("--border-dashed", "#D3DAE2");
       g.lineWidth = rOut - rIn;
       g.beginPath();
       g.arc(cx, cy, (rOut + rIn) / 2, 0, Math.PI * 2);
       g.stroke();
       g.setLineDash([]);
-      g.fillStyle = "#9AA5B1";
+      g.fillStyle = cssVar("--icon-muted", "#9AA5B1");
       g.font = "600 13px Inter, sans-serif";
       g.textAlign = "center";
       g.textBaseline = "middle";
@@ -256,12 +266,12 @@
   }
 
   function drawDonutCenter(g, cx, cy, total, hide) {
-    g.fillStyle = "#111827";
+    g.fillStyle = cssVar("--text-primary", "#111827");
     g.font = "700 17px Inter, sans-serif";
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillText(hide ? "R$ ••••" : S.fmtMoney(total).replace("R$ ", "R$ "), cx, cy - 7);
-    g.fillStyle = "#6B7280";
+    g.fillStyle = cssVar("--text-muted", "#6B7280");
     g.font = "400 11px Inter, sans-serif";
     g.fillText("Total Gasto", cx, cy + 13);
   }
@@ -346,13 +356,13 @@
     g.textBaseline = "middle";
     for (var v = 0; v <= top + 1e-6; v += step) {
       var y = padT + plotH - (v / top) * plotH;
-      g.strokeStyle = "#EDF0F3";
+      g.strokeStyle = cssVar("--grid-line", "#EDF0F3");
       g.lineWidth = 1;
       g.beginPath();
       g.moveTo(padL, y);
       g.lineTo(W - padR, y);
       g.stroke();
-      g.fillStyle = "#9AA5B1";
+      g.fillStyle = cssVar("--icon-muted", "#9AA5B1");
       g.fillText(fmtAxis(v, hide), padL - 8, y);
     }
 
@@ -371,7 +381,7 @@
       drawBar(g, xRev, padT + plotH - hRev, barW, hRev, BAR_REVENUE);
       drawBar(g, xExp, padT + plotH - hExp, barW, hExp, m.overflow ? CRIMSON : BAR_EXPENSE);
 
-      g.fillStyle = "#6B7280";
+      g.fillStyle = cssVar("--text-muted", "#6B7280");
       g.font = "500 11px Inter, sans-serif";
       g.textAlign = "center";
       g.textBaseline = "top";

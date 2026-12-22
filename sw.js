@@ -11,7 +11,7 @@
    - Todos os caminhos são relativos (./...): funciona na raiz do domínio
      ou em subpasta (ex.: usuario.github.io/cashflow/).
    ============================================================================ */
-const CACHE_NAME = 'cashflow-v1';
+const CACHE_NAME = 'cashflow-v2';   // v2: tema claro/escuro (Aparência)
 
 const APP_SHELL = [
   './',

@@ -603,7 +603,7 @@
     var body = $("timelineBody");
     if (!body) return;
     body.style.backgroundImage =
-      "repeating-linear-gradient(to right,#EDF0F3 0,#EDF0F3 1px,transparent 1px,transparent calc(100% / " + days + "))";
+      "repeating-linear-gradient(to right,var(--grid-line) 0,var(--grid-line) 1px,transparent 1px,transparent calc(100% / " + days + "))";
 
     var month = S.getMonth(db(), timelineKey);
     var expenses = (month ? month.expenses.slice() : []).sort(function (a, b) {
