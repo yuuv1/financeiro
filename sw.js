@@ -11,7 +11,7 @@
    - Todos os caminhos são relativos (./...): funciona na raiz do domínio
      ou em subpasta (ex.: usuario.github.io/cashflow/).
    ============================================================================ */
-const CACHE_NAME = 'cashflow-v5';   // v5: atualização automática do app instalado (controllerchange)
+const CACHE_NAME = 'cashflow-v6';   // v6: SW recarrega as abas no update (resolve app instalado travado em versão antiga)
 
 const APP_SHELL = [
   './',
@@ -56,12 +56,27 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys()
       .then(function (keys) {
+        // Existia cache antigo? Se sim, isto é uma ATUALIZAÇÃO (não 1ª visita).
+        var hadOldCache = keys.some(function (key) { return key !== CACHE_NAME; });
         return Promise.all(keys.map(function (key) {
           if (key !== CACHE_NAME) return caches.delete(key);
           return null;
-        }));
+        })).then(function () { return hadOldCache; });
       })
-      .then(function () { return self.clients.claim(); })
+      .then(function (hadOldCache) {
+        return self.clients.claim().then(function () {
+          if (!hadOldCache) return null;
+          // ATUALIZAÇÃO: as abas já abertas continuam com o JS antigo em
+          // memória e nem todo app instalado tem código para se recarregar.
+          // O próprio SW recarrega as janelas controladas — assim a versão
+          // nova entra de verdade, sem depender de toast nem do usuário.
+          return self.clients.matchAll({ type: 'window' }).then(function (list) {
+            list.forEach(function (client) {
+              try { client.navigate(client.url); } catch (e) { /* noop */ }
+            });
+          });
+        });
+      })
   );
 });
 

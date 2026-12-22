@@ -85,6 +85,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(!!d.getElementById("themeSeg") && d.querySelectorAll("#themeSeg .seg-btn").length === 3, "segmentado de tema com 3 opções");
   ok(!!d.getElementById("pwaStatusArea"), "card PWA presente");
   ok(!!d.querySelector("nav.bottom-nav"), "nav inferior mobile presente");
+  ok(!!d.querySelector(".toast--sync-nudge"), "aviso 'aparelho não sincronizado' aparece sem login");
 
   /* storage: roundtrip + normalização */
   const st = w.CashFlow.storage;

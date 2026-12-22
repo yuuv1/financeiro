@@ -138,12 +138,43 @@
     });
   }
 
+  /* ------------------------------------------- Aviso de aparelho sem conta */
+  /** Toast discreto (padrão do app) quando este aparelho ainda não está
+   *  conectado à conta — evita o caso "instalei mas não loguei". */
+  function showNudgeToast() {
+    try {
+      var st = window.CashFlow.storage.getSyncStatus();
+      if (!st.configured || st.authed) return;
+      var wrap = document.getElementById("toastWrap");
+      if (!wrap || wrap.querySelector(".toast--sync-nudge")) return;
+      var el = document.createElement("div");
+      el.className = "toast toast--sync-nudge";
+      var text = document.createElement("span");
+      text.textContent = "☁️ Este aparelho ainda não está sincronizado";
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "toast__undo-btn";
+      btn.textContent = "Entrar na conta";
+      btn.addEventListener("click", function () {
+        el.remove();
+        var go = document.querySelector('[data-tab="configuracoes"]');
+        if (go) go.click();
+        var card = document.getElementById("syncStatusLine");
+        if (card && card.scrollIntoView) card.scrollIntoView({ block: "center" });
+      });
+      el.appendChild(text);
+      el.appendChild(btn);
+      wrap.appendChild(el);
+    } catch (e) { /* aviso nunca quebra o app */ }
+  }
+
   /* ------------------------------------------------------------------ bind */
   function bind() {
     if (bound) return;
     bound = true;
 
     window.CashFlow.storage.onSyncStatus(function () { renderCard(); });
+    showNudgeToast();
 
     var click = function (id, fn) {
       var el = $(id);
