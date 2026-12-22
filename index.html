@@ -9,6 +9,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/tokens.css" />
   <link rel="stylesheet" href="css/style.css" />
+  <!-- Tema (Aparência) aplicado antes da 1ª pintura; storage.js é o único
+       ponto de acesso a localStorage e carrega sem DOM. -->
+  <script src="js/storage.js"></script>
+  <script src="js/theme.js"></script>
   <!-- PWA (Etapa 07) -->
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#111827" />
@@ -155,7 +159,6 @@
 
         <!-- Área principal + lateral -->
           <div class="home-main">
-            <p class="capacity-caption" id="capacityCaption">Capacidade total de receita: R$ 0,00 (0%)</p>
             <div class="blocks-row">
               <div class="vault-col" aria-hidden="true">
                 <svg class="vault-icon" width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
@@ -167,14 +170,25 @@
                   <circle cx="6.6" cy="17.4" r=".6" fill="currentColor"/><circle cx="17.4" cy="17.4" r=".6" fill="currentColor"/>
                 </svg>
                 <span class="vault-label">RECEITA</span>
-                <div class="zoom-group">
-                  <button id="btnZoomIn" title="Ampliar blocos" aria-label="Ampliar blocos">+</button>
-                  <button id="btnZoomOut" title="Reduzir blocos" aria-label="Reduzir blocos">−</button>
+              </div>
+              <div class="blocks-col">
+                <p class="capacity-caption" id="capacityCaption">Capacidade total de receita: R$ 0,00 (0%)</p>
+                <div id="blocksArea"><!-- preenchido via js/ui-dashboard.js --></div>
+                <div class="blocks-foot" id="blocksFoot">
+                  <div class="zoom-group">
+                    <button id="btnZoomIn" title="Ampliar blocos" aria-label="Ampliar blocos">+</button>
+                    <button id="btnZoomOut" title="Reduzir blocos" aria-label="Reduzir blocos">−</button>
+                  </div>
+                  <div class="blocks-foot__right">
+                    <div class="sidebar-search-wrap blocks-search">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.5-4.5"/></svg>
+                      <input class="input sidebar-search-input" id="blocksSearchInput" type="text" placeholder="Buscar despesa" autocomplete="off" />
+                    </div>
+                    <button class="btn btn-secondary btn-sm" id="btnBlocksAddExpense" type="button">+ Adicionar</button>
+                  </div>
                 </div>
               </div>
-              <div id="blocksArea"><!-- preenchido via js/ui-dashboard.js --></div>
             </div>
-            <div class="blocks-legend" id="blocksLegend"></div>
           </div>
 
           <aside class="card side-card">
@@ -579,7 +593,7 @@
             </button>
             <div>
               <h1 class="page-title">Configurações</h1>
-              <p class="page-subtitle">Personalize categorias, receitas padrão, regras de fechamento e backup de dados</p>
+              <p class="page-subtitle">Personalize a aparência, categorias, receitas padrão, regras de fechamento e backup de dados</p>
             </div>
           </div>
         </div>
@@ -599,8 +613,18 @@
             <div class="cat-list" id="categoryList"><!-- via js/ui-settings.js --></div>
           </section>
 
-          <!-- Coluna direita: 3 cards -->
+          <!-- Coluna direita: cards -->
           <div class="settings-col">
+            <section class="card settings-card">
+              <h2 class="card-title">Aparência</h2>
+              <p class="card-subtitle">Tema do aplicativo — claro, escuro ou o do sistema</p>
+              <div class="seg-group theme-seg" id="themeSeg" role="radiogroup" aria-label="Tema do aplicativo">
+                <button type="button" class="seg-btn is-selected" data-theme-opt="light" role="radio" aria-checked="true">Claro</button>
+                <button type="button" class="seg-btn" data-theme-opt="dark" role="radio" aria-checked="false">Escuro</button>
+                <button type="button" class="seg-btn" data-theme-opt="system" role="radio" aria-checked="false">Sistema</button>
+              </div>
+            </section>
+
             <section class="card settings-card">
               <div class="settings-card__head">
                 <div>
@@ -703,7 +727,6 @@
   <div id="print-report-root" aria-hidden="true"></div>
 
   <!-- SCRIPTS SEM ES MODULES (COMPATÍVEL COM file://) -->
-  <script src="js/storage.js"></script>
   <script src="js/state.js"></script>
   <script src="js/blocks.js"></script>
   <script src="js/ui-recurring.js"></script>

@@ -388,6 +388,29 @@
     }
   }
 
+  /* --------------------------------------------------------- Aparência */
+  function renderThemeCard() {
+    var seg = $("themeSeg");
+    if (!seg) return;
+    var theme = db().settings.theme;
+    Array.prototype.forEach.call(seg.querySelectorAll("[data-theme-opt]"), function (btn) {
+      var on = btn.getAttribute("data-theme-opt") === theme;
+      btn.classList.toggle("is-selected", on);
+      btn.setAttribute("aria-checked", on ? "true" : "false");
+    });
+  }
+
+  function handleThemeClick(event) {
+    var btn = event.target.closest("[data-theme-opt]");
+    if (!btn) return;
+    var theme = btn.getAttribute("data-theme-opt");
+    if (theme !== "light" && theme !== "dark" && theme !== "system") return;
+    db().settings.theme = theme;
+    if (window.CashFlow.theme) window.CashFlow.theme.apply(theme);
+    ctx.save();
+    renderThemeCard();
+  }
+
   /* ------------------------------------------- Fechamento e economizado */
   function renderCloseMonthCard() {
     var data = db();
@@ -598,6 +621,7 @@
     renderCategories();
     renderRecurringRevenues();
     renderCloseMonthCard();
+    renderThemeCard();
     if (window.CashFlow.pwa && window.CashFlow.pwa.renderCard) {
       window.CashFlow.pwa.renderCard();
     }
@@ -630,6 +654,9 @@
     }
 
     var toggle = $("autoCloseToggle");
+    var themeSeg = $("themeSeg");
+    if (themeSeg) themeSeg.addEventListener("click", handleThemeClick);
+
     if (toggle) toggle.addEventListener("change", handleAutoCloseChange);
 
     var balanceInput = $("initialSavedBalanceInput");

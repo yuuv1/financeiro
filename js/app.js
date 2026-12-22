@@ -33,6 +33,7 @@
 
   function replaceData(newData) {
     db = S.normalizeState(newData);
+    if (window.CashFlow.theme) window.CashFlow.theme.apply(db.settings.theme);
     prepareActiveMonth();
     if (window.CashFlow.uiDashboard) {
       window.CashFlow.uiDashboard.setSelectedExpense(null);
@@ -441,6 +442,12 @@
   function init() {
     var saved = storage.loadAll();
     db = saved ? S.normalizeState(saved) : S.createEmptyState();
+
+    // Aparência: aplica o tema persistido e acompanha o sistema em "system".
+    if (window.CashFlow.theme) {
+      window.CashFlow.theme.apply(db.settings.theme);
+      window.CashFlow.theme.watchSystem(function () { return db.settings.theme; });
+    }
     var pastWithData = db.settings.autoCloseMonth ? openPastMonthsWithData() : [];
     prepareActiveMonth();
     save();

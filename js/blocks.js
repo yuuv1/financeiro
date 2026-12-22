@@ -1,27 +1,40 @@
 /* ============================================================================
    CASHFLOW — MOTOR DE BLOCOS PROPORCIONAIS (js/blocks.js)
    ----------------------------------------------------------------------------
-   Layout em prateleiras (linhas) das despesas do mês:
-   - ordem obrigatória: maior valor → menor, da esquerda para a direita
-     (desempate alfabético por nome);
-   - largura de cada bloco proporcional à sua fatia da receita
-     (amount / receitaTotal) — blocos maiores ocupam mais largura;
-   - altura mínima legível (78px de largura × ~56px de altura na escala
-     1.0x): muitas despesas pequenas quebram em mais linhas / rolam a
-     caixa, em vez de espremer — sem nunca disparar o modo carmesim
-     quando a soma está <= 100% da receita (trava anti-falso-estouro);
-   - estouro (despesas > receita, ou receita zero com despesas): todos os
-     blocos em carmesim, bolinha da cor original da categoria, linha
-     tracejada em 100% da receita e zona hachurada além do limite.
+   Desktop (referência: ref-inicio-preenchido / ref-inicio-estourado):
+   mosaico em colunas — "2 fileiras + sub-blocos":
+   - container fixo: cofre "RECEITA" à esquerda; à direita o retângulo com
+     "CAPACIDADE TOTAL DE RECEITA: R$ X (100%)" no topo;
+   - despesas ordenadas maior → menor (desempate alfabético), empilhadas em
+     colunas: 2 blocos por coluna nos valores maiores (duas fileiras) e mais
+     sub-blocos por coluna conforme os valores diminuem, preenchendo da
+     esquerda para a direita — largura da coluna e altura do bloco
+     proporcionais ao valor (área ∝ valor), gap 5px, cantos arredondados;
+   - cada bloco: nome em cima, valor em R$ em negrito no meio, % da receita
+     abaixo; blocos pequenos reduzem a fonte / modo compacto (nunca estouram);
+   - estado normal: cor sólida da categoria + zona livre à direita com
+     "SALDO LIVRE / DISPONÍVEL:" (borda tracejada);
+   - estouro (>100%): blocos em tons de carmesim/bordô, linha tracejada no
+     limite de 100% ("LIMITE 100% DA RECEITA") e zona hachurada à direita do
+     limite com "ESTOURO DO ORÇAMENTO: +R$ X (XX,X% ACIMA DO LIMITE)";
+   - rodo pé do container (index.html/css): zoom +/− à esquerda e
+     "Buscar despesa" + "+ Adicionar" à direita.
+   Mobile (Etapa 06): layoutMobile/renderMobileHTML inalterados.
    Layout é função pura (testável sem DOM); a renderização gera HTML.
    ============================================================================ */
 (function () {
   "use strict";
 
   var CRIMSONS = ["#991B1B", "#B91C1C", "#DC2626", "#7F1D1D", "#BE123C", "#9F1239"];
-  var MIN_BLOCK_W = 78;    // px na escala 1.0x (largura mínima legível)
-  var BASE_ROW_H = 96;     // altura da linha dos blocos maiores (escala 1.0x)
-  var GAP = 3;             // respiro entre blocos
+  var GAP = 5;                 // respiro uniforme entre blocos (4–6px)
+  var MIN_COL_TARGET = 60;     // alvo mínimo de largura de coluna (px, escala 1.0)
+  var MIN_COL_RATIO = 0.14;    // idem como fração da região dos blocos
+  var BLOCK_MIN_H = 28;        // altura mínima útil por bloco (piso flexível)
+  var HEIGHT_RATIO = 4.2;      // altura do mosaico = largura / 4.2 (≈ refs 556×133)
+  var HEIGHT_MIN = 132;
+  var HEIGHT_MAX = 205;
+  var ZONE_MIN_W = 168;        // zona de estouro: largura mínima para o texto
+  var ZONE_MAX_RATIO = 0.42;
 
   function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
 
@@ -154,100 +167,136 @@
     };
   }
 
-  /* ------------------------------------------------------------ Layout geral */
-  /**
-   * opts: { expenses:[{id,name,amount,color,categoryId,categoryName,statusLabel}],
-   *         revenue, width (px do container), zoom, mobile }
-   */
-  function layout(opts) {
-    if (opts && opts.mobile) return layoutMobile(opts);
-    var zoom = opts.zoom || 1;
-    var revenue = opts.revenue || 0;
-
-    var items = (opts.expenses || [])
-      .filter(function (e) { return e.amount > 0; })
+  /* ------------------------------------------------------ Utilidades (desktop) */
+  function sortItems(expenses) {
+    return (expenses || [])
+      .filter(function (e) { return e && e.amount > 0; })
       .slice()
       .sort(function (a, b) {
         if (b.amount !== a.amount) return b.amount - a.amount;
         return String(a.name).localeCompare(String(b.name), "pt-BR");
       });
-    var totalExp = items.reduce(function (s, e) { return s + e.amount; }, 0);
+  }
 
-    var Wcss = Math.max(280, opts.width || 680);
-    var W = Wcss * zoom;                        // largura interna (com zoom)
-    var isOverflow = totalExp > revenue && totalExp > 0;
-    var capacityX = W;                          // onde fica a linha de 100%
-    var masterW;
-    if (revenue > 0) masterW = W * Math.max(1, totalExp / revenue);
-    else masterW = totalExp > 0 ? W * 2 : W;    // sem receita: estouro no dobro
+  /**
+   * Agrupa os itens (ordenados desc) em colunas: começa com 2 por coluna
+   * (as "duas fileiras") e aumenta para 3, 4... enquanto a coluna ficar
+   * estreita demais — assim os valores pequenos se agrupam à direita em
+   * sub-blocos menores. Cauda unitária é absorvida pela coluna anterior.
+   */
+  function buildColumns(items, regionW, totalExp, masterH) {
+    var cols = [];
+    if (!items.length || totalExp <= 0) return cols;
+    var scale = regionW / totalExp;
+    var minTarget = Math.max(MIN_COL_TARGET, regionW * MIN_COL_RATIO);
+    var nMax = Math.max(2, Math.floor(masterH / (BLOCK_MIN_H + GAP)));
 
-    // Largura-alvo ocupada pelas despesas (proporcional à receita).
-    var wrapTarget;
-    if (!items.length) wrapTarget = 0;
-    else if (revenue > 0) wrapTarget = Math.min(masterW, W * (totalExp / revenue));
-    else wrapTarget = masterW;
-
-    var minW = MIN_BLOCK_W * zoom;
-    var rowHBase = BASE_ROW_H * zoom;
-    var maxAmt = items.length ? items[0].amount : 1;
-
-    var sized = items.map(function (item) {
-      var idealW;
-      if (revenue > 0) idealW = (item.amount / revenue) * W;
-      else idealW = (item.amount / totalExp) * masterW;
-      var w = Math.max(minW, idealW);
-      var h = rowHBase * clamp(Math.sqrt(item.amount / maxAmt), 0.58, 1.25);
-      return { item: item, w: w, h: h };
-    });
-
-    // Anti-falso-estouro: se o mínimo legível estourar a largura proporcional,
-    // alarga a quebra de linhas (até a largura total, com rolagem) em vez de
-    // espremer os blocos ou ativar o modo carmesim.
-    var totalW = sized.reduce(function (s, b) { return s + b.w; }, 0) +
-      Math.max(0, sized.length - 1) * GAP;
-    var targetRows = sized.length <= 4 ? 1 : (sized.length <= 9 ? 2 : 3);
-    var wrapLimit = Math.max(
-      wrapTarget,
-      Math.min(masterW, Math.ceil(totalW / targetRows)),
-      Math.min(masterW, minW)
-    );
-
-    var rects = {};
-    var x = 0, y = 0, rowH = 0, rowEndMax = 0;
-    sized.forEach(function (b) {
-      if (x > 0 && x + b.w > wrapLimit) {
-        y += rowH + GAP;
-        x = 0;
-        rowH = 0;
+    var i = 0;
+    while (i < items.length) {
+      var remaining = items.length - i;
+      var take = Math.min(2, remaining);
+      var colTotal = 0;
+      for (;;) {
+        colTotal = 0;
+        for (var k = i; k < i + take; k++) colTotal += items[k].amount;
+        if (colTotal * scale >= minTarget || take >= remaining || take >= nMax) break;
+        take++;
       }
-      rects[b.item.id] = { x: x, y: y, w: b.w, h: b.h };
-      x += b.w + GAP;
-      if (b.h > rowH) rowH = b.h;
-      if (x - GAP > rowEndMax) rowEndMax = x - GAP;
-    });
-    var masterH = items.length ? y + rowH : Math.max(180 * zoom, 150);
+      cols.push({ items: items.slice(i, i + take), total: colTotal });
+      i += take;
+    }
+    if (cols.length >= 2 && cols[cols.length - 1].items.length === 1) {
+      var prev = cols[cols.length - 2];
+      var last = cols.pop();
+      prev.items = prev.items.concat(last.items);
+      prev.total += last.total;
+    }
+    return cols;
+  }
+
+  /* ------------------------------------------------------------ Layout geral */
+  /**
+   * opts: { expenses:[{id,name,amount,color,categoryId,categoryName,statusLabel}],
+   *         revenue, width (px do container), zoom, mobile }
+   * Área de cada bloco é exatamente proporcional ao valor
+   * (largura da coluna ∝ soma da coluna; altura ∝ valor dentro da coluna).
+   */
+  function layout(opts) {
+    if (opts && opts.mobile) return layoutMobile(opts);
+    var zoom = opts.zoom || 1;
+    var revenue = opts.revenue || 0;
+    var items = sortItems(opts.expenses);
+    var totalExp = items.reduce(function (s, e) { return s + e.amount; }, 0);
+    var isOverflow = totalExp > revenue && totalExp > 0;
+
+    var W = Math.max(280, opts.width || 680);
+    var masterH = Math.round(clamp(W / HEIGHT_RATIO, HEIGHT_MIN, HEIGHT_MAX) * zoom);
+
+    // Geometria horizontal: região dos blocos + zona livre (normal) ou zona de
+    // estouro (direita do limite tracejado de 100%).
+    var capacityX, usedW, freeW = 0, zoneW = 0;
+    if (!isOverflow) {
+      capacityX = W;
+      usedW = revenue > 0 ? Math.round(W * (totalExp / revenue)) : 0;
+      freeW = W - usedW;
+    } else if (revenue > 0) {
+      var ideal = W * (totalExp / revenue - 1);
+      zoneW = Math.round(clamp(ideal, Math.min(ZONE_MIN_W, W * ZONE_MAX_RATIO), W * ZONE_MAX_RATIO));
+      capacityX = W - zoneW;
+      usedW = capacityX;
+    } else {
+      zoneW = Math.round(W * ZONE_MAX_RATIO);
+      capacityX = W - zoneW;
+      usedW = capacityX;
+    }
+
+    var cols = buildColumns(items, usedW, totalExp, masterH);
+    var rects = {};
+    if (cols.length) {
+      var gapsW = (cols.length - 1) * GAP;
+      var netW = Math.max(1, usedW - gapsW);
+      var gapsMax = 0;
+      cols.forEach(function (col) {
+        if ((col.items.length - 1) * GAP > gapsMax) gapsMax = (col.items.length - 1) * GAP;
+      });
+      var netH = Math.max(1, masterH - gapsMax);
+      // Alturas proporcionais por coluna (a maior coluna usa a altura total).
+      var x = 0;
+      cols.forEach(function (col) {
+        var w = (col.total / totalExp) * netW;
+        var gapsH = (col.items.length - 1) * GAP;
+        var colNetH = Math.max(1, masterH - gapsH);
+        var y = 0;
+        col.items.forEach(function (item) {
+          var h = (item.amount / col.total) * colNetH;
+          rects[item.id] = { x: x, y: y, w: w, h: h };
+          y += h + GAP;
+        });
+        x += w + GAP;
+      });
+    }
 
     var freeRect = null;
-    if (!isOverflow && revenue > totalExp && masterW - rowEndMax > GAP + 4) {
-      freeRect = { x: rowEndMax, y: 0, w: masterW - rowEndMax, h: masterH };
+    if (!isOverflow && freeW > GAP + 4) {
+      freeRect = { x: usedW + 2, y: 0, w: freeW - 2, h: masterH }; // 2px de folga dos blocos
     }
-    var overflowRect = isOverflow && masterW - capacityX > 4
-      ? { x: capacityX, y: 0, w: masterW - capacityX, h: masterH }
+    var overflowRect = isOverflow && zoneW > 0
+      ? { x: capacityX, y: 0, w: zoneW, h: masterH }
       : null;
 
     return {
       items: items,
       rects: rects,
+      cols: cols,
       totalExpenses: totalExp,
       revenue: revenue,
       isOverflow: isOverflow,
       overflowAmount: isOverflow ? totalExp - revenue : 0,
       pctUsed: revenue > 0 ? (totalExp / revenue) * 100 : (totalExp > 0 ? 100 : 0),
-      masterWidth: masterW,
+      masterWidth: W,
       masterHeight: masterH,
       capacityX: capacityX,
-      usedWidth: rowEndMax,
-      wrapLimit: wrapLimit,
+      usedWidth: usedW,
       freeRect: freeRect,
       overflowRect: overflowRect,
       zoom: zoom
@@ -321,17 +370,25 @@
     return html;
   }
 
+  /** Percentual com 1 casa decimal sempre ("35,0%", "14,5%") — nunca NaN%. */
+  function pct1(v) {
+    var n = isFinite(v) ? v : 0;
+    return String(n.toFixed(1)).replace(".", ",") + "%";
+  }
+
   /**
    * opts: { result (layout), moneyShort(v), money(v), fmtPct(v),
-   *         selectedId, filterCategoryId (undefined = sem filtro) }
+   *         selectedId, filterCategoryId (undefined = sem filtro), query }
    */
   function renderHTML(opts) {
     var res = opts.result;
     if (res && res.mobile) return renderMobileHTML(opts);
+    var money = opts.money;
     var moneyShort = opts.moneyShort;
     var fmtPct = opts.fmtPct;
     var filter = opts.filterCategoryId; // undefined=tudo | null=Sem categoria | id
     var hasFilter = typeof filter !== "undefined";
+    var query = String(opts.query || "").toLowerCase();
 
     function esc(v) {
       return String(v == null ? "" : v)
@@ -339,95 +396,86 @@
         .replace(/"/g, "&quot;");
     }
 
-    var html = '<div class="blocks-viewport"><div class="blocks-master" style="width:' +
+    var html = '<div class="blocks-box"><div class="blocks-viewport"><div class="blocks-master" style="width:' +
       Math.round(res.masterWidth) + "px;height:" + Math.round(res.masterHeight) + 'px;">';
 
-    if (res.overflowRect) {
-      var ow = res.overflowRect.w;
-      var label = "";
-      if (ow >= 150) {
-        label = '<span class="overflow-zone__title">ESTOURO DO ORÇAMENTO:</span>' +
-          '<span class="overflow-zone__amount">+' + esc(opts.money(res.overflowAmount)) + "</span>" +
-          '<span class="overflow-zone__sub">(' +
-            (res.revenue > 0 ? fmtPct(res.pctUsed - 100) + " " : "") + "acima do limite)</span>";
-      } else if (ow >= 64) {
-        label = '<span class="overflow-zone__amount">+' + esc(moneyShort(res.overflowAmount)) + "</span>";
-      }
+    /* Zona de estouro (direita do limite tracejado) */
+    if (res.isOverflow && res.overflowRect) {
       html += '<div class="overflow-zone" style="left:' + Math.round(res.overflowRect.x) +
-        "px;width:" + Math.round(ow) + 'px;">' + label + "</div>";
+        "px;width:" + Math.round(res.overflowRect.w) + 'px;">';
+      html += '<span class="overflow-zone__title">ESTOURO DO ORÇAMENTO:</span>';
+      html += '<span class="overflow-zone__amount">+' + esc(money(res.overflowAmount)) + "</span>";
+      if (res.revenue > 0) {
+        html += '<span class="overflow-zone__sub">(' +
+          pct1((res.overflowAmount / res.revenue) * 100) + " ACIMA DO LIMITE)</span>";
+      }
+      html += "</div>";
+      html += '<div class="limit-line" style="left:' + Math.round(res.capacityX) + 'px;"></div>';
+      html += '<span class="limit-label" style="left:' + Math.round(res.capacityX) + 'px;">' +
+        "LIMITE 100% DA RECEITA" +
+        (res.revenue > 0 ? " (" + esc(money(res.revenue)) + ")" : "") + "</span>";
     }
 
+    /* Blocos proporcionais (maior → menor, esquerda → direita) */
     res.items.forEach(function (item, index) {
       var r = res.rects[item.id];
       if (!r) return;
       var bg = res.isOverflow ? CRIMSONS[index % CRIMSONS.length] : item.color;
-      var dimmed = hasFilter && item.categoryId !== filter;
+      var dimmed = (hasFilter && item.categoryId !== filter) ||
+        (query.length > 0 && String(item.name).toLowerCase().indexOf(query) < 0);
       var selected = opts.selectedId === item.id;
       var pct = res.revenue > 0 ? fmtPct((item.amount / res.revenue) * 100) : "—";
-      var title = item.name + " — " + opts.money(item.amount) + " (" + pct + " da receita)";
+      var title = item.name + " — " + money(item.amount) + " (" + pct + " da receita)";
+
+      var tier = "";
+      if (r.w < 36 || r.h < 24) tier = " block--xxs";
+      else if (r.w < 58 || r.h < 36) tier = " block--xs";
+      else if (r.w < 92 || r.h < 54) tier = " block--sm";
 
       html += '<button type="button" class="block' +
         (selected ? " is-selected" : "") + (dimmed ? " is-dimmed" : "") +
+        (res.isOverflow ? " block--over" : "") + tier +
         '" data-block-id="' + item.id + '" title="' + esc(title) +
-        '" style="left:' + Math.round(r.x + 1.5) + "px;top:" + Math.round(r.y + 1.5) +
-        "px;width:" + Math.max(10, Math.round(r.w - GAP)) + "px;height:" +
-        Math.max(10, Math.round(r.h - GAP)) + "px;background:" + bg + ';">';
+        '" style="left:' + Math.round(r.x) + "px;top:" + Math.round(r.y) +
+        "px;width:" + Math.max(4, Math.round(r.w)) + "px;height:" +
+        Math.max(8, Math.round(r.h)) + "px;background:" + bg + ';">';
 
-      if (res.isOverflow && r.w >= 34) {
-        html += '<span class="block__cat-dot" style="background:' + item.color +
-          '" title="' + esc(item.categoryName || "") + '"></span>';
-      }
       html += '<span class="block__name">' + esc(item.name) + "</span>";
-      if (r.w >= 70 && r.h >= 34) {
-        html += '<span class="block__value">' + esc(moneyShort(item.amount)) + "</span>";
-      }
-      if (r.w >= 84 && r.h >= 54) {
-        html += '<span class="block__pct">' + pct + "</span>";
-      }
-      if (r.w >= 46 && r.h >= 30) {
-        if (item.statusLabel === "Pago") {
-          html += '<span class="block__status block__status--paid" title="Pago">✓</span>';
-        } else if (item.statusLabel === "Atrasado") {
-          html += '<span class="block__status block__status--overdue" title="Atrasado">!</span>';
-        }
-      }
+      html += '<span class="block__value">' + esc(moneyShort(item.amount)) + "</span>";
+      html += '<span class="block__pct">' + pct + "</span>";
       html += "</button>";
     });
 
+    /* Zona livre (estado normal): texto centralizado em 3 linhas */
     if (res.freeRect) {
-      var fw = res.freeRect.w;
       var freeAmount = res.revenue - res.totalExpenses;
-      var freePct = res.revenue > 0 ? fmtPct((freeAmount / res.revenue) * 100) : "0%";
+      var fw = res.freeRect.w;
       var freeInner = "";
-      if (fw >= 170) {
+      if (fw >= 168) {
         freeInner = '<span class="free-block__label">SALDO LIVRE / DISPONÍVEL:</span>' +
-          '<span class="free-block__amount">' + esc(opts.money(freeAmount)) + "</span>" +
-          '<span class="free-block__pct">(' + freePct + ")</span>";
+          '<span class="free-block__amount">' + esc(money(freeAmount)) + "</span>" +
+          '<span class="free-block__pct">(' +
+          (res.revenue > 0 ? pct1((freeAmount / res.revenue) * 100) : "0,0%") + ")</span>";
       } else if (fw >= 86) {
-        freeInner = '<span class="free-block__label">Saldo Livre</span>' +
+        freeInner = '<span class="free-block__label">SALDO LIVRE</span>' +
+          '<span class="free-block__amount">' + esc(moneyShort(freeAmount)) + "</span>";
+      } else {
+        freeInner = '<span class="free-block__label">LIVRE</span>' +
           '<span class="free-block__amount">' + esc(moneyShort(freeAmount)) + "</span>";
       }
-      html += '<div class="free-block" style="left:' + Math.round(res.freeRect.x + 1.5) +
-        "px;top:1.5px;width:" + Math.max(10, Math.round(fw - GAP)) + "px;height:" +
-        Math.max(10, Math.round(res.masterHeight - GAP)) + 'px;">' + freeInner + "</div>";
+      html += '<div class="free-block" style="left:' + Math.round(res.freeRect.x) +
+        "px;top:0;width:" + Math.max(10, Math.round(fw)) + "px;height:" +
+        Math.round(res.masterHeight) + 'px;">' + freeInner + "</div>";
     }
 
-    if (res.isOverflow) {
-      html += '<div class="limit-line" style="left:' + Math.round(res.capacityX) + 'px;"></div>';
-      html += '<span class="limit-label" style="left:' + Math.round(res.capacityX) +
-        'px;">LIMITE 100% DA RECEITA' +
-        (res.revenue > 0 ? " (" + esc(moneyShort(res.revenue)) + ")" : "") + "</span>";
-    }
-
-    html += "</div></div>";
+    html += "</div></div></div>";
     return html;
   }
 
   window.CashFlow = window.CashFlow || {};
   window.CashFlow.blocks = {
     CRIMSONS: CRIMSONS,
-    MIN_BLOCK_W: MIN_BLOCK_W,
-    BASE_ROW_H: BASE_ROW_H,
+    GAP: GAP,
     layout: layout,
     renderHTML: renderHTML
   };

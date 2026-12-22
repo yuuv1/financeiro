@@ -199,7 +199,8 @@
         autoCloseMonth: true,
         initialSavedBalance: 0,
         lastClosedMonth: null,
-        activeMonth: currentMonthKey()
+        activeMonth: currentMonthKey(),
+        theme: "system"          // "light" | "dark" | "system" (Aparência)
       },
       categories: [],
       recurringRevenues: [],
@@ -224,6 +225,8 @@
       db.settings.initialSavedBalance = isFiniteNumber(initial) ? initial : 0;
       db.settings.lastClosedMonth = isValidMonthKey(data.settings.lastClosedMonth)
         ? data.settings.lastClosedMonth : null;
+      var theme = String(data.settings.theme || "");
+      db.settings.theme = (theme === "light" || theme === "dark") ? theme : "system";
       if (isValidMonthKey(data.settings.activeMonth)) {
         db.settings.activeMonth = data.settings.activeMonth;
       }
