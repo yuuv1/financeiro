@@ -181,7 +181,7 @@
                 <p class="capacity-caption" id="capacityCaption">Capacidade total de receita: R$ 0,00 (0%)</p>
                 <div class="cap-head">
                   <h2 class="cap-head__title" id="capacityTitleMobile">Capacidade: R$ 0,00 (0%)</h2>
-                  <p class="cap-head__sub">Distribuição do orçamento mensal</p>
+                  <p class="cap-head__sub">Distribuição do orçamento<span class="cap-sub-suffix"> mensal</span></p>
                 </div>
                 <div id="blocksArea"><!-- preenchido via js/ui-dashboard.js --></div>
                 <div class="blocks-foot" id="blocksFoot">
@@ -629,6 +629,9 @@
         </div>
 
         <div class="settings-grid">
+          <!-- Rótulos de agrupamento (só mobile — ref-mobile: cards agrupados) -->
+          <p class="settings-group-label" data-group="geral">Geral</p>
+
           <!-- Coluna esquerda: Categorias e Cores -->
           <section class="card settings-card settings-card--categories">
             <h2 class="card-title">Categorias e Cores</h2>
@@ -691,6 +694,8 @@
                 <button class="btn btn-secondary btn-sm" id="btnCloseMonth">Fechar Mês Atual Agora</button>
               </div>
             </section>
+
+            <p class="settings-group-label" data-group="dados">Dados e Backup</p>
 
             <section class="card settings-card cloud-card">
               <div class="settings-card__head">

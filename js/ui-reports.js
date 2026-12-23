@@ -58,7 +58,7 @@
   /* Valor com variante por viewport: desktop = centavos; mobile (refs) = curto. */
   function moneyDual(v) {
     return '<span class="hide-mobile">' + S.escapeHtml(money(v)) + "</span>" +
-      '<span class="only-mobile">' + S.escapeHtml(S.fmtMoneyShort(v, hidden())) + "</span>";
+      '<span class="only-mobile">' + S.escapeHtml(S.fmtMoneyShort(v, hidden()).replace("- R$ ", "-R$ ")) + "</span>";
   }
 
   /* ========================================================================
@@ -128,6 +128,12 @@
   /* ========================================================================
      KPIs DA ABA
      ======================================================================== */
+  /* Percentual com variante por viewport (mobile = refs: inteiro >= 10%). */
+  function pctDual(v) {
+    return '<span class="hide-mobile">' + S.fmtPercent(v) + "</span>" +
+      '<span class="only-mobile">' + S.fmtPercentMobile(v) + "</span>";
+  }
+
   function renderKPIs() {
     var key = activeKey();
     var info = monthInfo(key);
@@ -165,7 +171,7 @@
       saldoEl.textContent = "Estouro";
       saldoEl.className = "kpi-pill kpi-pill--red";
     } else if (info.revenues > 0) {
-      saldoEl.textContent = S.fmtPercent(S.safePercent(info.balance, info.revenues)) + " livre";
+      saldoEl.innerHTML = pctDual(S.safePercent(info.balance, info.revenues)) + " livre";
       saldoEl.className = "kpi-pill kpi-pill--green";
     } else {
       saldoEl.textContent = "--";
@@ -210,7 +216,7 @@
         return '<div class="report-legend-row">' +
           '<span class="dot" style="background:' + S.escapeHtml(c.color) + '"></span>' +
           '<span class="report-legend-name">' + S.escapeHtml(c.name) + "</span>" +
-          '<span class="report-legend-value">' + money(c.amount) +
+          '<span class="report-legend-value">' + moneyDual(c.amount) +
           ' <em class="hide-mobile">(' + S.fmtPercent(c.pct) + ")</em></span>" +
           "</div>";
       }).join("");
