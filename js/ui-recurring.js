@@ -25,6 +25,7 @@
 
   function db() { return ctx.getDB(); }
   function money(v) { return S.fmtMoney(v, db().settings.privacyHidden); }
+  function moneyShort(v) { return S.fmtMoneyShort(v, db().settings.privacyHidden); }
   function $(id) { return document.getElementById(id); }
   function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
 
@@ -131,7 +132,7 @@
       if (prog.elapsed === 0) {
         metaText = "Inicia em " + S.monthLabelLong(plan.startMonth) + " · Faltam " + money(plan.totalAmount);
       } else {
-        metaText = "Parcela " + prog.elapsed + " de " + prog.total + " • Faltam " + money(prog.remainingAmount);
+        metaText = "Parcela " + prog.elapsed + " de " + prog.total + " · Faltam " + money(prog.remainingAmount);
       }
       return head +
         '<div class="installment-card__amount">' + S.escapeHtml(money(prog.currentAmount)) + "/mês</div>" +
@@ -188,24 +189,33 @@
 
     /* ---- Abas segmentadas mobile (Etapa 06) ---- */
     var segFixas = $("recurSegFixas");
-    if (segFixas) segFixas.textContent = "Fixas (" + money(fixedTotal) + ")";
+    if (segFixas) segFixas.textContent = "Fixas (" + moneyShort(fixedTotal) + ")";
     var segParcelas = $("recurSegParcelas");
-    if (segParcelas) segParcelas.textContent = "Parcelas (" + money(installmentsMonthly) + ")";
+    if (segParcelas) segParcelas.textContent = "Parcelas (" + moneyShort(installmentsMonthly) + ")";
 
     /* ---- Rodapé resumo ---- */
     var commitment = fixedTotal + installmentsMonthly;
     var commitmentTitle = $("commitmentTitle");
     if (commitmentTitle) {
-      commitmentTitle.textContent = "Compromisso Fixo Mensal Total: " + money(commitment) + "/mês";
+      commitmentTitle.innerHTML =
+        '<span class="hide-mobile">Compromisso Fixo Mensal Total: ' + S.escapeHtml(money(commitment)) + "/mês</span>" +
+        '<span class="only-mobile">Compromisso mensal: ' + S.escapeHtml(money(commitment)) + "</span>";
     }
     var commitmentDetails = $("commitmentDetails");
     if (commitmentDetails) {
-      commitmentDetails.textContent =
-        "Contas Fixas: " + money(fixedTotal) +
-        "  ·  Parcelas: " + money(installmentsMonthly) +
-        "  ·  " + (paused.length
-          ? paused.length + (paused.length === 1 ? " despesa pausada (" : " despesas pausadas (") + money(pausedTotal) + ")"
-          : "Nenhuma despesa pausada");
+      var pausedTxt = paused.length
+        ? paused.length + (paused.length === 1 ? " despesa pausada (" : " despesas pausadas (") + money(pausedTotal) + ")"
+        : "Nenhuma despesa pausada";
+      var pausedTxtMobile = paused.length
+        ? " · " + paused.length + (paused.length === 1 ? " despesa pausada" : " despesas pausadas")
+        : "";
+      commitmentDetails.innerHTML =
+        '<span class="hide-mobile">Contas Fixas: ' + S.escapeHtml(money(fixedTotal)) +
+        "  ·  Parcelas: " + S.escapeHtml(money(installmentsMonthly)) +
+        "  ·  " + S.escapeHtml(pausedTxt) + "</span>" +
+        '<span class="only-mobile">Fixas: ' + S.escapeHtml(money(fixedTotal)) +
+        " · Parcelas: " + S.escapeHtml(money(installmentsMonthly)) +
+        S.escapeHtml(pausedTxtMobile) + "</span>";
     }
   }
 
@@ -679,6 +689,17 @@
           var template = db().recurringExpenses.filter(function (t) { return t.id === fid; })[0];
           if (template) openFixedExpenseModal(template);
           return;
+        }
+        // Linha da conta fixa também edita (mobile não exibe o lápis — refs).
+        var fixedRow = event.target.closest(".fixed-row");
+        if (fixedRow && !event.target.closest(".switch, button, label")) {
+          var toggleEl = fixedRow.querySelector("[data-fixed-toggle]");
+          if (toggleEl) {
+            var rid = toggleEl.getAttribute("data-fixed-toggle");
+            var template2 = db().recurringExpenses.filter(function (t) { return t.id === rid; })[0];
+            if (template2) openFixedExpenseModal(template2);
+            return;
+          }
         }
         var editPlan = event.target.closest("[data-plan-edit]");
         if (editPlan) {

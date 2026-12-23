@@ -103,7 +103,7 @@
                 '<select class="input" id="' + prefix + 'Category">' + catOptions + "</select></div></div>" +
             '<div class="form-field"><label for="' + prefix + 'Amount">Valor (R$)</label>' +
               '<input class="input" id="' + prefix + 'Amount" type="text" inputmode="decimal" placeholder="R$ 0,00" value="' + amountVal + '" /></div>' +
-            '<div class="form-field"><label for="' + prefix + 'DueDate">Data de Vencimento</label>' +
+            '<div class="form-field"><label for="' + prefix + 'DueDate"><span class="hide-mobile">Data de </span>Vencimento</label>' +
               '<input class="input" id="' + prefix + 'DueDate" type="date" value="' +
                 (isCreate ? S.monthDateString(monthKey, 10) : (exp.dueDate || "")) + '" /></div>' +
           "</div>" +
@@ -118,7 +118,7 @@
               '<input class="input" id="' + prefix + 'PaymentDate" type="date" value="' +
                 (exp && exp.paymentDate ? exp.paymentDate : "") + '"' +
                 (initialStatus === "paid" ? "" : " disabled") + " /></div>" +
-            '<div class="field-row expense-recurring-row"><span>Repetir automaticamente todo mês (Recorrente)</span>' +
+            '<div class="field-row expense-recurring-row"><span>Repetir<span class="hide-mobile"> automaticamente</span> todo mês (Recorrente)</span>' +
               '<label class="switch"><input type="checkbox" id="' + prefix + 'Recurring"' +
                 (exp && exp.recurringId ? " checked" : "") +
                 ' /><span class="switch__track"></span></label></div>' +
@@ -134,7 +134,7 @@
             (revenue > 0 ? S.fmtPercent(pct) + " da Receita Total" : "— da Receita Total") + "</strong></div>" +
         '<div class="modal-card__actions modal-card__actions--spread">' +
           (opts.showDelete
-            ? '<button class="btn btn-danger-outline btn-sm" type="button" id="' + prefix + 'DeleteBtn">' + ICON_TRASH + " Excluir Despesa</button>"
+            ? '<button class="btn btn-danger-outline btn-sm" type="button" id="' + prefix + 'DeleteBtn">' + ICON_TRASH + '<span class="hide-mobile"> Excluir Despesa</span></button>'
             : "<span></span>") +
           '<span class="modal-actions-right">' +
             '<button class="btn btn-secondary" type="button" data-modal-close>Cancelar</button>' +
@@ -552,9 +552,11 @@
 
     var subtitle = isCreate
       ? "Nova despesa em " + S.monthLabelLong(monthKey)
-      : money(displayExp.amount) + " · Ocupa " +
+      : money(displayExp.amount) + " · " +
+        '<span class="hide-mobile">Ocupa </span>' +
         (revenue > 0 ? S.fmtPercent(S.safePercent(displayExp.amount, revenue)) : "—") +
-        " da receita total (" + money(revenue) + ")";
+        '<span class="hide-mobile"> da receita total (' + money(revenue) + ")</span>" +
+        '<span class="only-mobile"> da receita</span>';
 
     var html =
       '<div class="modal-card__head">' +
@@ -562,7 +564,7 @@
           S.escapeHtml(cat.name) + "</span>" +
         '<div class="popup-title-wrap">' +
           '<h2 class="modal-card__title">' +
-            (isCreate ? "Nova Despesa" : "Detalhes da Despesa: " + S.escapeHtml(displayExp.name)) + "</h2>" +
+            (isCreate ? "Nova Despesa" : '<span class="hide-mobile">Detalhes da Despesa: </span>' + S.escapeHtml(displayExp.name)) + "</h2>" +
           '<p class="modal-card__sub">' + subtitle + "</p>" +
         "</div>" +
         '<button class="row-icon-btn" data-modal-close aria-label="Fechar">' + ICON_X + "</button>" +

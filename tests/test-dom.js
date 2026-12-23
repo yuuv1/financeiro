@@ -174,6 +174,113 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   S.closeMonth(db2, "2026-12");
   ok(S.savedBalance(db2) === 13799, "todos os fechamentos somados (3800 + 9999 = 13799)");
 
+  /* 4. Contrato mobile (refs ref-mobile-*.png) */
+  const B = w.CashFlow.blocks;
+
+  // body[data-tab] alimenta o chrome por tela (topbar/page-head)
+  ok(d.body.getAttribute("data-tab") === "inicio", "body[data-tab] reflete a aba ativa");
+
+  // Cabeçalho do mosaico: título mobile + subtítulo do ref
+  const capTitle = d.getElementById("capacityTitleMobile");
+  const capSub = d.querySelector(".cap-head__sub");
+  ok(!!capTitle, "título mobile de Capacidade existe");
+  ok(!!capSub && /Distribui\u00e7\u00e3o do or\u00e7amento mensal/.test(capSub.textContent), "subtítulo do mosaico igual ao ref");
+
+  // KPIs com variante por viewport (centavos no desktop, curto no mobile)
+  const kpiRec = d.getElementById("kpiReceita");
+  ok(!!kpiRec.querySelector(".hide-mobile") && !!kpiRec.querySelector(".only-mobile"),
+    "KPI Receita com variante mobile (moeda curta)");
+
+  // Banner de estouro com texto curto no mobile
+  const banner = d.getElementById("overflowBanner");
+  ok(banner.hidden || /hide-mobile/.test(banner.innerHTML),
+    "banner de estouro tem variantes por viewport");
+
+  // Layout/render mobile puro (blocks.js)
+  const exps = [
+    { id: "m", name: "Moradia", amount: 2400, color: "#2563EB", categoryId: "c1", categoryName: "Moradia" },
+    { id: "i", name: "Invest.", amount: 1500, color: "#06B6D4", categoryId: "c2", categoryName: "Invest." },
+    { id: "s", name: "Super", amount: 800, color: "#10B981", categoryId: "c3", categoryName: "Super" }
+  ];
+  const fmt = {
+    money: (v) => "R$ " + Math.round(v) + ",00",
+    moneyShort: (v) => "R$ " + Math.round(v),
+    fmtPct: (v) => String(Math.round(v)) + "%"
+  };
+  const resN = B.layout({ expenses: exps, revenue: 6000, width: 340, zoom: 1, mobile: true });
+  ok(resN.mobile === true && !!resN.freeRect, "layout mobile: zona livre presente sem estouro");
+  const htmlN = B.renderHTML(Object.assign({ result: resN }, fmt));
+  ok(htmlN.includes("SALDO LIVRE: R$ 1300"), "render mobile: faixa SALDO LIVRE com moeda curta");
+  ok(htmlN.includes("block__cat-dot"), "render mobile: dot de categoria presente (CSS oculta fora do estouro)");
+
+  const resO = B.layout({ expenses: exps, revenue: 3000, width: 340, zoom: 1, mobile: true });
+  ok(resO.isOverflow === true, "layout mobile: detecta estouro");
+  const htmlO = B.renderHTML(Object.assign({ result: resO }, fmt));
+  ok(htmlO.includes("LIMITE 100% DA RECEITA") && !/LIMITE 100% DA RECEITA \(/.test(htmlO),
+    "render mobile: LIMITE sem valor entre par\u00eanteses (ref)");
+  ok(htmlO.includes("ESTOURO: +R$ 1700 (+57%)"), "render mobile: faixa ESTOURO com moeda curta");
+  ok(/class="block block--over"/.test(htmlO), "render mobile: blocos block--over no estouro");
+  const bgs = Array.from(htmlO.matchAll(/background:(rgb\([^)]+\))/g)).map((x) => x[1]);
+  ok(bgs.length >= 3 && new Set(bgs).size >= 2, "render mobile: rampa de vermelhos (cores distintas)");
+
+  // Navegação: trocar aba atualiza body[data-tab] e o painel
+  const navFluxo = Array.from(d.querySelectorAll(".bottom-nav__item"))
+    .find((b) => b.getAttribute("data-tab") === "fluxo");
+  navFluxo.click();
+  await sleep(30);
+  ok(d.body.getAttribute("data-tab") === "fluxo", "troca de aba atualiza body[data-tab]");
+  ok(d.querySelector('[data-panel="fluxo"]').hidden === false, "painel do Fluxo vis\u00edvel");
+
+  const navRec = Array.from(d.querySelectorAll(".bottom-nav__item"))
+    .find((b) => b.getAttribute("data-tab") === "recorrentes");
+  navRec.click();
+  await sleep(30);
+  const recTitle = d.querySelector('[data-panel="recorrentes"] .page-title');
+  ok(!!recTitle.querySelector(".only-mobile") && recTitle.textContent.includes("Recorrentes"),
+    "t\u00edtulo Recorrentes com variante mobile curta");
+
+  const segFixas = d.getElementById("recurSegFixas");
+  ok(/^Fixas \(R\$ /.test(segFixas.textContent) && !/,\d\d\)/.test(segFixas.textContent),
+    "segmentada Fixas com valor curto (sem centavos)");
+  const cTitle = d.getElementById("commitmentTitle");
+  ok(!!cTitle.querySelector(".hide-mobile") && !!cTitle.querySelector(".only-mobile") &&
+    cTitle.textContent.includes("Compromisso mensal:"),
+    "rodap\u00e9 Recorrentes: 'Compromisso mensal:' na variante mobile");
+  const cDetails = d.getElementById("commitmentDetails");
+  ok(!!cDetails.querySelector(".only-mobile") && cDetails.textContent.includes("Fixas: R$"),
+    "rodap\u00e9 Recorrentes: detalhes 'Fixas: … · Parcelas: …' no mobile");
+
+  // Bottom sheet do popup de despesa (labels curtas + variantes)
+  const monthKey = d.getElementById("monthInput").value || "2026-12";
+  w.CashFlow.modals.openExpenseEditor(null, monthKey);
+  await sleep(50);
+  const sheet = d.getElementById("modalCard");
+  ok(!!sheet.querySelector('label[for="expPopDueDate"]').querySelector(".hide-mobile"),
+    "sheet: 'Data de Vencimento' com variante mobile 'Vencimento'");
+  ok(/Repetir/.test(sheet.innerHTML) && /hide-mobile/.test(sheet.innerHTML),
+    "sheet: 'Repetir todo m\u00eas (Recorrente)' com variante mobile");
+  ok(!!sheet.querySelector('.seg-btn[data-seg="paid"]') && !!sheet.querySelector('.seg-btn[data-seg="overdue"]'),
+    "sheet: segmentado Pago/Pendente/Atrasado presente");
+  ok(!!sheet.querySelector(".proportion-track"), "sheet: barra de propor\u00e7\u00e3o presente");
+  const delBtn = sheet.querySelector('[id$="DeleteBtn"]');
+  ok(!delBtn, "sheet de cria\u00e7\u00e3o sem bot\u00e3o excluir");
+
+  // Trava de CSS das refs (regras essenciais do mobile)
+  const fs = require("fs");
+  const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  ok(css.includes(".ph-row--month.is-over #btnNextMonth { display: none; }"),
+    "CSS: estouro esconde o \u203a do m\u00eas (ref-estourado)");
+  ok(css.includes(".month-status-pill--over {\n    background: #d63230; color: #fff; font-weight: 700;"),
+    "CSS: p\u00edlula 'Estouro 114%' vermelha s\u00f3lida (ref)");
+  ok(css.includes("#kpiDespesasPct:not(.kpi-pill--red) { background: #e6ddfb; color: #6b3fd0; }"),
+    "CSS: p\u00edlula de despesas roxa (ref-inicio)");
+  ok(css.includes(".block--over .block__pct { display: none; }") && css.includes(".block--over .block__cat-dot"),
+    "CSS: dot no canto e % oculta no estouro (ref)");
+  ok(css.includes('body[data-tab="fluxo"] .topbar'),
+    "CSS: chrome por tela (topbar ausente no Fluxo)");
+  ok(css.includes(".report-type-toggle button") && css.includes("background: #151924; color: #fff;"),
+    "CSS: segmentado de exporta\u00e7\u00e3o com tom escuro (ref-relatorios)");
+
   console.log("\n" + passed + " ok, " + failed + " falhas");
   dom.window.close();
   process.exit(failed ? 1 : 0);

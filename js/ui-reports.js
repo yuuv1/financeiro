@@ -55,6 +55,11 @@
   function money(v, forceHidden) {
     return S.fmtMoney(v, forceHidden === undefined ? hidden() : forceHidden);
   }
+  /* Valor com variante por viewport: desktop = centavos; mobile (refs) = curto. */
+  function moneyDual(v) {
+    return '<span class="hide-mobile">' + S.escapeHtml(money(v)) + "</span>" +
+      '<span class="only-mobile">' + S.escapeHtml(S.fmtMoneyShort(v, hidden())) + "</span>";
+  }
 
   /* ========================================================================
      DADOS
@@ -130,7 +135,7 @@
 
     $("reportKpiReceita").textContent = money(info.revenues);
     $("reportKpiDespesas").textContent = money(info.expenses);
-    $("reportKpiSaldo").textContent = money(info.balance);
+    $("reportKpiSaldo").innerHTML = moneyDual(info.balance);
 
     // Pílula 1: variação da receita vs mês anterior
     var varEl = $("reportKpiReceitaPill");
@@ -172,10 +177,10 @@
     var savedEl = $("reportKpiSaved");
     var savedSub = $("reportKpiSavedSub");
     if (info.status === "closed") {
-      savedEl.textContent = money(saved);
+      savedEl.innerHTML = moneyDual(saved);
       savedSub.textContent = "Mês fechado • Acumulado até " + S.monthLabelShort(key);
     } else {
-      savedEl.textContent = money(saved + info.balance);
+      savedEl.innerHTML = moneyDual(saved + info.balance);
       savedSub.textContent = "Projeção após fechamento";
     }
 
@@ -206,7 +211,7 @@
           '<span class="dot" style="background:' + S.escapeHtml(c.color) + '"></span>' +
           '<span class="report-legend-name">' + S.escapeHtml(c.name) + "</span>" +
           '<span class="report-legend-value">' + money(c.amount) +
-          ' <em>(' + S.fmtPercent(c.pct) + ")</em></span>" +
+          ' <em class="hide-mobile">(' + S.fmtPercent(c.pct) + ")</em></span>" +
           "</div>";
       }).join("");
     }
