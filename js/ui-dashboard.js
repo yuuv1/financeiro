@@ -30,6 +30,11 @@
   function db() { return ctx.getDB(); }
   function money(v) { return S.fmtMoney(v, db().settings.privacyHidden); }
   function moneyShort(v) { return S.fmtMoneyShort(v, db().settings.privacyHidden); }
+  /* Valor com variante por viewport: desktop = centavos; mobile (refs) = curto. */
+  function moneyDual(v) {
+    return '<span class="hide-mobile">' + S.escapeHtml(money(v)) + "</span>" +
+      '<span class="only-mobile">' + S.escapeHtml(moneyShort(v)) + "</span>";
+  }
   function $(id) { return document.getElementById(id); }
   function activeKey() { return db().settings.activeMonth; }
   function activeMonth() { return S.ensureMonth(db(), activeKey()); }
@@ -77,8 +82,9 @@
           ? "(" + S.fmtPercent(S.safePercent(totals.expenses, totals.revenues)) + " da capacidade total)"
           : "(receita zerada)";
         banner.innerHTML = ICON_ALERT +
-          '<span>Orçamento Estourado: As despesas excederam a receita em +' +
-          S.escapeHtml(money(over)) + " " + pctText + "</span>";
+          '<span class="hide-mobile">Orçamento Estourado: As despesas excederam a receita em +' +
+          S.escapeHtml(money(over)) + " " + pctText + "</span>" +
+          '<span class="only-mobile">Orçamento estourado em +' + S.escapeHtml(money(over)) + "</span>";
       } else {
         banner.innerHTML = "";
       }
@@ -86,13 +92,16 @@
 
     /* Layout: virgem = Etapa 01; preenchido = sidebar no topo (refs Etapa 02) */
     var homeTop = $("homeTop");
-    if (homeTop) homeTop.classList.toggle("is-filled", hasData);
+    if (homeTop) {
+      homeTop.classList.toggle("is-filled", hasData);
+      homeTop.classList.toggle("is-overflow", isOverflow);
+    }
 
     /* KPIs */
     var monthInput = $("monthInput");
     if (monthInput) monthInput.value = key;
 
-    $("kpiReceita").textContent = money(totals.revenues);
+    $("kpiReceita").innerHTML = moneyDual(totals.revenues);
 
     var varPill = $("kpiReceitaVar");
     if (varPill) {
@@ -110,14 +119,14 @@
       }
     }
 
-    $("kpiDespesas").textContent = money(totals.expenses);
+    $("kpiDespesas").innerHTML = moneyDual(totals.expenses);
     var despPct = $("kpiDespesasPct");
     if (despPct) {
       despPct.textContent = S.fmtPercent(pctUsed);
       despPct.className = "kpi-pill " + (pctUsed > 100 ? "kpi-pill--red" : "kpi-pill--gray");
     }
 
-    $("kpiSaldo").textContent = money(totals.balance);
+    $("kpiSaldo").innerHTML = moneyDual(totals.balance);
     var saldoPill = $("kpiSaldoPill");
     if (saldoPill) {
       if (totals.balance < 0) {
@@ -129,7 +138,7 @@
       }
     }
 
-    $("kpiEconomizado").textContent = money(S.savedBalance(data));
+    $("kpiEconomizado").innerHTML = moneyDual(S.savedBalance(data));
     var savedSub = $("kpiEconomizadoSub");
     if (savedSub) {
       savedSub.textContent = month.status === "closed" ? "Acumula meses fechados" : "Não inclui mês atual";
@@ -163,6 +172,13 @@
       } else {
         caption.textContent = "Capacidade total de receita: " + money(totals.revenues) + " (100%)";
       }
+    }
+    /* Título mobile (refs): "Capacidade: R$ X (Y%)" / estouro = "Limite da Receita: R$ X" */
+    var captionM = $("capacityTitleMobile");
+    if (captionM) {
+      captionM.textContent = isOverflow
+        ? "Limite da Receita: " + moneyShort(totals.revenues)
+        : "Capacidade: " + moneyShort(totals.revenues) + " (" + S.fmtPercent(pctUsed) + ")";
     }
 
     renderBlocksArea(month);
@@ -279,7 +295,7 @@
           '<span class="upcoming-row__date">' + dueShort(exp.dueDate) + "</span>" +
         "</span>" +
         '<span class="fluxo-status ' + stCls + '">' + stLabel + "</span>" +
-        '<span class="upcoming-row__value">' + S.escapeHtml(money(exp.amount)) + "</span>" +
+        '<span class="upcoming-row__value">' + S.escapeHtml(moneyShort(exp.amount)) + "</span>" +
       "</button>";
     }).join("") + "</div>";
 

@@ -233,6 +233,8 @@
   function switchTab(name) {
     if (TAB_NAMES.indexOf(name) < 0) name = "inicio";
     currentTab = name;
+    // Estado da aba no <body> para regras CSS por tela (chrome mobile por aba).
+    try { document.body.setAttribute("data-tab", name); } catch (e) { /* sem DOM */ }
     document.querySelectorAll(".nav-tab, .bottom-nav__item").forEach(function (btn) {
       btn.classList.toggle("is-active", btn.getAttribute("data-tab") === name);
     });
@@ -258,6 +260,11 @@
       btn.setAttribute("aria-pressed", hidden ? "true" : "false");
       btn.title = hidden ? "Mostrar valores" : "Ocultar valores";
     }
+    document.querySelectorAll(".js-privacy-toggle").forEach(function (b) {
+      b.classList.toggle("is-on", hidden);
+      b.setAttribute("aria-pressed", hidden ? "true" : "false");
+      b.title = hidden ? "Mostrar valores" : "Ocultar valores";
+    });
   }
 
   /** Badge do sininho: atrasadas + vencendo em até 3 dias (todas as contas). */
@@ -286,7 +293,10 @@
     if (statusPill) {
       var m = S.getMonth(db, activeKey());
       var t = S.monthTotals(m);
-      if (t.expenses > t.revenues && t.expenses > 0) {
+      var isOver = t.expenses > t.revenues && t.expenses > 0;
+      var monthRow = statusPill.closest ? statusPill.closest(".ph-row--month") : null;
+      if (monthRow) monthRow.classList.toggle("is-over", isOver);
+      if (isOver) {
         statusPill.textContent = ("Estouro " +
           (t.revenues > 0 ? S.fmtPercent(S.safePercent(t.expenses, t.revenues)) : "")).trim();
         statusPill.className = "month-status-pill month-status-pill--over";
@@ -326,10 +336,18 @@
     });
 
     // Topo: olho, lupa, sininho (popover), nova transação (abas)
-    $("btnTogglePrivacy").addEventListener("click", function () {
+    function togglePrivacy() {
       db.settings.privacyHidden = !db.settings.privacyHidden;
       save();
       refresh();
+    }
+    $("btnTogglePrivacy").addEventListener("click", togglePrivacy);
+    document.querySelectorAll(".js-privacy-toggle").forEach(function (btn) {
+      btn.addEventListener("click", togglePrivacy);
+    });
+    var btnNewMobileRec = $("btnNewMobileRecurring");
+    if (btnNewMobileRec) btnNewMobileRec.addEventListener("click", function () {
+      window.CashFlow.modals.openNewTransaction();
     });
     $("btnGlobalSearch").addEventListener("click", function () {
       window.CashFlow.modals.openSearch();

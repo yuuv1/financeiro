@@ -38,6 +38,22 @@
 
   function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
 
+  /**
+   * Rampa contínua de carmesim para o mobile no estouro: o maior bloco fica
+   * bordô escuro e os menores ganham vermelhos cada vez mais vivos
+   * (ref-mobile-estourado.png). Só o renderMobileHTML usa esta rampa — o
+   * desktop continua com a paleta CRIMSONS fixa.
+   */
+  function crimsonRamp(i, n) {
+    var from = [122, 24, 24];
+    var to = [230, 57, 45];
+    var t = n > 1 ? i / (n - 1) : 0;
+    var r = Math.round(from[0] + (to[0] - from[0]) * t);
+    var g = Math.round(from[1] + (to[1] - from[1]) * t);
+    var b = Math.round(from[2] + (to[2] - from[2]) * t);
+    return "rgb(" + r + "," + g + "," + b + ")";
+  }
+
   /* ------------------------------------------------- Layout mobile (Etapa 06) */
   /**
    * Grade fluida de 2 a 4 colunas proporcionais (bloco mínimo legível ~76px),
@@ -325,18 +341,17 @@
         "px;height:" + Math.round(res.zoneH) + 'px;"></div>';
       html += '<div class="limit-line-h" style="top:' + Math.round(res.limitY) + 'px;"></div>';
       html += '<span class="limit-label-h" style="top:' + Math.round(res.limitY) + 'px;">' +
-        "LIMITE 100% DA RECEITA" +
-        (res.revenue > 0 ? " (" + esc(moneyShort(res.revenue)) + ")" : "") + "</span>";
+        "LIMITE 100% DA RECEITA</span>";
       html += '<span class="overflow-zone-h__label" style="top:' +
         Math.round(res.zoneTop + res.zoneH - 32) + 'px;">ESTOURO: +' +
-        esc(money(res.overflowAmount)) +
+        esc(moneyShort(res.overflowAmount)) +
         (res.revenue > 0 ? " (+" + fmtPct(res.pctUsed - 100) + ")" : "") + "</span>";
     }
 
     res.items.forEach(function (item, index) {
       var r = res.rects[item.id];
       if (!r) return;
-      var bg = res.isOverflow ? CRIMSONS[index % CRIMSONS.length] : item.color;
+      var bg = res.isOverflow ? crimsonRamp(index, res.items.length) : item.color;
       var pct = res.revenue > 0 ? fmtPct((item.amount / res.revenue) * 100) : "—";
       var title = item.name + " — " + money(item.amount) + " (" + pct + " da receita)";
 
@@ -363,7 +378,7 @@
       var freePct = res.revenue > 0 ? fmtPct((freeAmount / res.revenue) * 100) : "0%";
       html += '<div class="free-block-h" style="top:' + Math.round(res.freeRect.y) +
         "px;height:" + Math.round(res.freeRect.h) + 'px;">SALDO LIVRE: ' +
-        esc(money(freeAmount)) + " (" + freePct + ")</div>";
+        esc(moneyShort(freeAmount)) + " (" + freePct + ")</div>";
     }
 
     html += "</div></div>";

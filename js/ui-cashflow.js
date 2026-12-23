@@ -256,7 +256,7 @@
       '<span class="hide-mobile">Exibindo <strong>' + items.length + "</strong> " +
       (items.length === 1 ? "lançamento" : "lançamentos") +
       " • Total listado: <strong>" + money(total) + "</strong></span>" +
-      '<span class="only-mobile"><strong>' + items.length + "</strong> exibidos • Total: <strong>" +
+      '<span class="only-mobile"><strong>' + items.length + "</strong> exibidos · Total: <strong>" +
       money(total) + "</strong></span>";
 
     // Setinhas de ordenação no cabeçalho
