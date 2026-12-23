@@ -89,10 +89,10 @@
       withBusy(btn, false);
       var msg = $("syncMsg"); if (msg) msg.textContent = "";
       renderCard();
-    }, function () {
+    }, function (err) {
       withBusy(btn, false);
       var msg = $("syncMsg");
-      if (msg) msg.textContent = "Não foi possível entrar. Confira e-mail e senha (ou crie uma conta).";
+      if (msg) msg.textContent = (err && err.message) || "Não foi possível entrar.";
     });
   }
 
@@ -115,10 +115,10 @@
         if (msg) msg.textContent = "";
         renderCard();
       }
-    }, function () {
+    }, function (err) {
       withBusy(btn, false);
       var m2 = $("syncMsg");
-      if (m2) m2.textContent = "Não foi possível criar a conta agora. Tente de novo em instantes.";
+      if (m2) m2.textContent = (err && err.message) || "Não foi possível criar a conta.";
     });
   }
 

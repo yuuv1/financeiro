@@ -30,14 +30,38 @@
     return err;
   }
 
+  /** Converte as respostas do GoTrue em frases que o usuário entende. */
+  function friendlyError(status, raw) {
+    var t = (raw || "").toLowerCase();
+    if (t.indexOf("already registered") >= 0 || t.indexOf("already exists") >= 0)
+      return "Este e-mail já tem conta. Toque em Entrar.";
+    if (t.indexOf("invalid login") >= 0 || t.indexOf("invalid credentials") >= 0)
+      return "E-mail ou senha incorretos.";
+    if (t.indexOf("email not confirmed") >= 0)
+      return "Confirme seu e-mail antes de entrar (olhe a caixa de entrada).";
+    if (t.indexOf("password") >= 0 && t.indexOf("least") >= 0)
+      return "A senha precisa ter pelo menos 6 caracteres.";
+    if (t.indexOf("captcha") >= 0)
+      return "A nuvem pediu verificação extra. Tente de novo.";
+    if (status === 429 || t.indexOf("rate limit") >= 0)
+      return "Muitas tentativas. Espere um minuto e tente de novo.";
+    if (status === 0) return "Sem conexão com a nuvem. Confira a internet.";
+    if (status === 401 || status === 403)
+      return "A nuvem recusou o acesso. Entre na sua conta novamente.";
+    return raw;
+  }
+
   function request(path, options) {
     var c = cfg();
     options = options || {};
     var headers = {
       "apikey": c.anonKey,
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      // O GoTrue/PostgREST exigem Authorization em TODA requisição (é o que o
+      // supabase-js faz): com o token do usuário quando logado, e com a chave
+      // pública (anon) quando não. Sem isto: 401 em criar conta/entrar/sync.
+      "Authorization": "Bearer " + (options.token || c.anonKey)
     };
-    if (options.token) headers["Authorization"] = "Bearer " + options.token;
     if (options.prefer) headers["Prefer"] = options.prefer;
 
     return fetch(c.url + path, {
@@ -49,9 +73,9 @@
         var json = null;
         try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
         if (!res.ok) {
-          var msg = (json && (json.msg || json.message || json.error_description || json.error)) ||
+          var raw = (json && (json.msg || json.message || json.error_description || json.error)) ||
             ("Falha na nuvem (" + res.status + ")");
-          throw apiError(res.status, String(msg));
+          throw apiError(res.status, friendlyError(res.status, String(raw)));
         }
         return json;
       });
@@ -94,7 +118,11 @@
     return request("/auth/v1/token?grant_type=password", {
       method: "POST",
       body: { email: email, password: password }
-    }).then(toSession);
+    }).then(function (json) {
+      var session = toSession(json);
+      if (!session) throw apiError(401, "Resposta inesperada da nuvem.");
+      return session;
+    });
   }
 
   function refreshSession(session) {
