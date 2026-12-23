@@ -77,7 +77,7 @@
   /* Dimensões fixas de layout */
   --topbar-h: 64px;
   --bottomnav-h: 64px;
-  --container-max: 1280px;
+  --container-max: 1680px;
 
   /* Superfícies compostas e controles (valores fixados do tema claro) */
   --white: #FFFFFF;

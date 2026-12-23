@@ -30,9 +30,9 @@
   var MIN_COL_TARGET = 60;     // alvo mínimo de largura de coluna (px, escala 1.0)
   var MIN_COL_RATIO = 0.14;    // idem como fração da região dos blocos
   var BLOCK_MIN_H = 28;        // altura mínima útil por bloco (piso flexível)
-  var HEIGHT_RATIO = 4.2;      // altura do mosaico = largura / 4.2 (≈ refs 556×133)
-  var HEIGHT_MIN = 132;
-  var HEIGHT_MAX = 205;
+  var HEIGHT_RATIO = 2.35;     // altura do mosaico = largura / 2.35 (desktop amplo)
+  var HEIGHT_MIN = 240;
+  var HEIGHT_MAX = 430;
   var ZONE_MIN_W = 168;        // zona de estouro: largura mínima para o texto
   var ZONE_MAX_RATIO = 0.42;
 

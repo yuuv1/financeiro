@@ -890,7 +890,7 @@ textarea.input { height: auto; padding: 9px 11px; resize: vertical; }
    para o topo direito, como nas referências da Etapa 02. */
 .home-top {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) 420px;
   grid-template-areas: "kpis kpis" "main side";
   gap: 16px;
   align-items: stretch;
@@ -950,7 +950,7 @@ textarea.input { height: auto; padding: 9px 11px; resize: vertical; }
   padding: 7px;
   background: var(--bg-surface);
 }
-.blocks-viewport { width: 100%; min-height: 150px; max-height: 430px; overflow: auto; border-radius: 9px; }
+.blocks-viewport { width: 100%; min-height: 150px; max-height: 560px; overflow: auto; border-radius: 9px; }
 .blocks-master { position: relative; width: 100%; }
 .block {
   position: absolute;
@@ -1247,11 +1247,11 @@ textarea.input { height: auto; padding: 9px 11px; resize: vertical; }
 /* Toast com Desfazer */
 .toast--undo { pointer-events: auto; display: flex; align-items: center; gap: 12px; }
 .toast__undo-btn {
-  border: 0; background: rgba(255,255,255,.16); color: #fff;
+  border: 0; background: rgba(127,127,127,.22); color: inherit;
   font-size: 12px; font-weight: 700;
   padding: 4px 12px; border-radius: var(--radius-pill); cursor: pointer;
 }
-.toast__undo-btn:hover { background: rgba(255,255,255,.28); }
+.toast__undo-btn:hover { background: rgba(127,127,127,.36); }
 
 @media (max-width: 640px) {
   .expense-popup-grid { grid-template-columns: 1fr; }
