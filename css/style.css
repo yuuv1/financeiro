@@ -2175,7 +2175,7 @@ body { min-height: 100vh; min-height: 100dvh; }
 
 @media (max-width: 900px) {
   /* ---------- Fundo dos refs (azul-acinzentado claro) ---------- */
-  :root { --bg-app: #f1f5f8; --bg-shell: #f1f5f8; }
+  :root:not([data-theme="dark"]) { --bg-app: #f1f5f8; --bg-shell: #f1f5f8; }
 
   .only-mobile-inline { display: inline-flex; }
 
@@ -2348,7 +2348,7 @@ body { min-height: 100vh; min-height: 100dvh; }
   .home-top.is-overflow .kpi-card--saved {
     background: var(--bg-surface); border-color: var(--border);
   }
-  .kpi-card--saved { background: #f0fbf5; border-color: var(--saved-border); }
+  .kpi-card--saved { background: var(--saved-bg); border-color: var(--saved-border); }
   .kpi-card__icon { color: #22a06b; }
 
   /* ---------- Faixa de estouro ---------- */
@@ -2798,4 +2798,40 @@ body { min-height: 100vh; min-height: 100dvh; }
     display: inline-flex; align-items: center;
   }
   .modal-actions-right .btn-primary:hover { background: #131925; }
+}
+
+/* ============================================================================
+   ETAPA 08 — TEMA ESCURO NO MOBILE
+   As regras mobile fixam tons claros (refs são do tema claro). No escuro,
+   substituímos cada superfície/tinta clara por equivalente escuro. Só mobile.
+   ============================================================================ */
+@media (max-width: 900px) {
+  [data-theme="dark"] :root,
+  :root[data-theme="dark"] {
+    --bg-app: #0E1319; --bg-shell: #0E1319;
+  }
+  [data-theme="dark"] #blocksArea { background: var(--bg-subtle); }
+  [data-theme="dark"] .ph-row--month .month-picker,
+  [data-theme="dark"] [data-panel="fluxo"] .ph-row--month,
+  [data-theme="dark"] .fluxo-month-bar { background: var(--bg-subtle); }
+  [data-theme="dark"] .recur-seg,
+  [data-theme="dark"] .report-type-toggle { background: var(--bg-subtle); }
+  [data-theme="dark"] .recur-seg button.is-active,
+  [data-theme="dark"] .report-type-toggle button.is-active,
+  [data-theme="dark"] .fluxo-pill.is-active {
+    background: var(--text-primary); color: var(--bg-app);
+  }
+  [data-theme="dark"] .banner-overflow,
+  [data-theme="dark"] .overflow-banner { background: rgba(214,50,48,.18); color: #ff8a80; }
+  [data-theme="dark"] .kpi-pill-ok,
+  [data-theme="dark"] #kpiSaldoPill.kpi-pill--ok { background: rgba(62,207,142,.18); color: #6fe0a8; }
+  [data-theme="dark"] #kpiDespesasPct:not(.kpi-pill--red) { background: rgba(107,63,208,.25); color: #c4b0ff; }
+  [data-theme="dark"] .export-card__actions .btn-primary,
+  [data-theme="dark"] .modal-actions-right .btn-primary {
+    background: var(--text-primary); color: var(--bg-app);
+  }
+  [data-theme="dark"] .modal-actions-right .btn-primary:hover { background: var(--text-primary); }
+  [data-theme="dark"] .installment-card { background: var(--bg-subtle); }
+  [data-theme="dark"] .installment-progress-track { background: var(--bg-surface); }
+  [data-theme="dark"] .switch input:checked + .switch__track { background: #2fa37a; }
 }
