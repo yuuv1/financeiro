@@ -102,6 +102,13 @@ function toMsOk(iso) { return isFinite(Date.parse(iso || "")) && Date.parse(iso)
   ok(pushed.doc && pushed.doc.settings && pushed.doc.settings.a === 1, "corpo leva o documento completo");
   ok(pushed.user_id === "u1" && typeof pushed.rev === "number", "corpo leva user_id e rev");
 
+  /* 2b. PROTOCOLO: Authorization presente em toda requisição (sem ele, 401) */
+  const signupCall = fetchLog.find((c) => c.url.includes("/auth/v1/signup"));
+  ok(signupCall.opts.headers.Authorization === "Bearer anon-test", "signup envia Authorization com a chave pública");
+  ok(signupCall.opts.headers.apikey === "anon-test", "signup envia apikey");
+  const pullCall = fetchLog.find((c) => c.url.includes("select="));
+  ok(pullCall.opts.headers.Authorization === "Bearer at-1", "pull envia Authorization com o token do usuário");
+
   /* 3. salvar local agenda push (offline-first, dirty=true) */
   st.saveAll({ settings: { a: 2 }, months: {} });
   ok(st.getSyncStatus().pending === true, "saveAll marca pendente");
@@ -274,6 +281,20 @@ function toMsOk(iso) { return isFinite(Date.parse(iso || "")) && Date.parse(iso)
   ok(!!r && adopted16 && adopted16.settings.from === "pc-real", "aparelho rev 0 com relógio falso adota o remoto");
   ok(!fetchLog.some((c) => c.opts && c.opts.method === "POST"), "recuperação não sobe o doc falso por cima");
   ok(st.getMeta("cloudSync").rev === 5, "após recuperação, rev acompanha a nuvem");
+
+  /* 17. erro real do GoTrue vira frase amigável no card */
+  responders = [
+    { match: (u) => u.includes("/auth/v1/signup"), status: 400, json: { message: "User already registered" } }
+  ];
+  let errMsg = "";
+  await st.signUp("eu@x.com", "senhaseis").catch((e) => { errMsg = e.message; });
+  ok(/já tem conta/.test(errMsg), "'User already registered' → frase amigável no card");
+  responders = [
+    { match: (u) => u.includes("/auth/v1/token?grant_type=password"), status: 400, json: { msg: "Invalid login credentials" } }
+  ];
+  errMsg = "";
+  await st.signIn("eu@x.com", "errada1").catch((e) => { errMsg = e.message; });
+  ok(/E-mail ou senha incorretos/.test(errMsg), "'Invalid login credentials' → frase amigável no card");
 
   console.log("\n" + passed + " ok, " + failed + " falhas");
   process.exit(failed ? 1 : 0);

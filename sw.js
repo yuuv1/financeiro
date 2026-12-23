@@ -11,7 +11,7 @@
    - Todos os caminhos são relativos (./...): funciona na raiz do domínio
      ou em subpasta (ex.: usuario.github.io/cashflow/).
    ============================================================================ */
-const CACHE_NAME = 'cashflow-v6';   // v6: SW recarrega as abas no update (resolve app instalado travado em versão antiga)
+const CACHE_NAME = 'cashflow-v7';   // v7: Authorization na nuvem + SW instala de novo (sem ícone fantasma)
 
 const APP_SHELL = [
   './',
@@ -35,7 +35,6 @@ const APP_SHELL = [
   './js/pwa.js',
   './js/app.js',
   './assets/icons/icon-192.png',
-  './assets/icons/icon-192-maskable.png',
   './assets/icons/icon-512.png',
   './assets/icons/icon-maskable-512.png',
   './assets/icons/apple-touch-icon.png',
