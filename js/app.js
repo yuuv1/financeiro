@@ -247,6 +247,15 @@
     window.scrollTo(0, 0);
   }
 
+  /**
+   * Percentual com variante por viewport: desktop = fmtPercent (1 casa);
+   * mobile = fmtPercentMobile (refs: inteiro a partir de 10%).
+   */
+  function pctDual(v) {
+    return '<span class="hide-mobile">' + S.fmtPercent(v) + "</span>" +
+      '<span class="only-mobile">' + S.fmtPercentMobile(v) + "</span>";
+  }
+
   /* ------------------------------------------------------------- Privacidade */
   function updatePrivacyUI() {
     var hidden = !!db.settings.privacyHidden;
@@ -297,8 +306,8 @@
       var monthRow = statusPill.closest ? statusPill.closest(".ph-row--month") : null;
       if (monthRow) monthRow.classList.toggle("is-over", isOver);
       if (isOver) {
-        statusPill.textContent = ("Estouro " +
-          (t.revenues > 0 ? S.fmtPercent(S.safePercent(t.expenses, t.revenues)) : "")).trim();
+        var overPct = t.revenues > 0 ? S.safePercent(t.expenses, t.revenues) : 0;
+        statusPill.innerHTML = "Estouro&nbsp;" + (t.revenues > 0 ? pctDual(overPct) : "");
         statusPill.className = "month-status-pill month-status-pill--over";
       } else if (m && m.status === "closed") {
         statusPill.textContent = "Fechado";

@@ -31,9 +31,14 @@
   function money(v) { return S.fmtMoney(v, db().settings.privacyHidden); }
   function moneyShort(v) { return S.fmtMoneyShort(v, db().settings.privacyHidden); }
   /* Valor com variante por viewport: desktop = centavos; mobile (refs) = curto. */
+  /* Percentual com variante por viewport (mobile = refs: inteiro >= 10%). */
+  function pctDual(v) {
+    return '<span class="hide-mobile">' + S.fmtPercent(v) + "</span>" +
+      '<span class="only-mobile">' + S.fmtPercentMobile(v) + "</span>";
+  }
   function moneyDual(v) {
     return '<span class="hide-mobile">' + S.escapeHtml(money(v)) + "</span>" +
-      '<span class="only-mobile">' + S.escapeHtml(moneyShort(v)) + "</span>";
+      '<span class="only-mobile">' + S.escapeHtml(moneyShort(v).replace("- R$ ", "-R$ ")) + "</span>";
   }
   function $(id) { return document.getElementById(id); }
   function activeKey() { return db().settings.activeMonth; }
@@ -114,7 +119,7 @@
       } else {
         var variation = ((totals.revenues - prevRevenue) / prevRevenue) * 100;
         var sign = variation > 0 ? "+" : "";
-        varPill.textContent = sign + S.fmtPercent(variation);
+        varPill.innerHTML = sign + pctDual(variation);
         varPill.className = "kpi-pill " + (variation > 0 ? "kpi-pill--green" : variation < 0 ? "kpi-pill--red" : "kpi-pill--gray");
       }
     }
@@ -122,7 +127,7 @@
     $("kpiDespesas").innerHTML = moneyDual(totals.expenses);
     var despPct = $("kpiDespesasPct");
     if (despPct) {
-      despPct.textContent = S.fmtPercent(pctUsed);
+      despPct.innerHTML = pctDual(pctUsed);
       despPct.className = "kpi-pill " + (pctUsed > 100 ? "kpi-pill--red" : "kpi-pill--gray");
     }
 
@@ -133,7 +138,7 @@
         saldoPill.textContent = "Negativo";
         saldoPill.className = "kpi-pill kpi-pill--red";
       } else {
-        saldoPill.textContent = S.fmtPercent(S.safePercent(totals.balance, totals.revenues));
+        saldoPill.innerHTML = pctDual(S.safePercent(totals.balance, totals.revenues));
         saldoPill.className = "kpi-pill kpi-pill--green";
       }
     }
@@ -178,7 +183,7 @@
     if (captionM) {
       captionM.textContent = isOverflow
         ? "Limite da Receita: " + moneyShort(totals.revenues)
-        : "Capacidade: " + moneyShort(totals.revenues) + " (" + S.fmtPercent(pctUsed) + ")";
+        : "Capacidade: " + moneyShort(totals.revenues) + " (100%)";
     }
 
     renderBlocksArea(month);
@@ -245,7 +250,7 @@
       result: result,
       money: function (v) { return money(v); },
       moneyShort: function (v) { return moneyShort(v); },
-      fmtPct: S.fmtPercent,
+      fmtPct: isMobileViewport() ? S.fmtPercentMobile : S.fmtPercent,
       selectedId: selectedExpenseId,
       query: blocksQuery
     });

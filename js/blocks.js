@@ -56,120 +56,142 @@
 
   /* ------------------------------------------------- Layout mobile (Etapa 06) */
   /**
-   * Grade fluida de 2 a 4 colunas proporcionais (bloco mínimo legível ~76px),
-   * uma linha = 100% da receita. No estouro, o excesso transborda para BAIXO,
-   * dentro de zona hachurada, com linha horizontal tracejada
-   * "LIMITE 100% DA RECEITA" (ref-mobile-estourado.png).
+   * Mobile (ref-mobile-inicio.png / ref-mobile-estourado.png): mosaico de
+   * colunas proporcionais — largura da coluna ∝ soma da coluna e altura do
+   * bloco ∝ valor dentro da coluna (área ∝ valor), em caixa baixa:
+   * - estado normal: até 4 colunas (no máximo 2 blocos por coluna), o maior
+   *   bloco vira coluna alta à esquerda e abaixo a faixa tracejada de largura
+   *   total "SALDO LIVRE: R$ X (Y%)";
+   * - estado estourado: 2 colunas altas em rampa de carmesim (com bolinha da
+   *   cor original da categoria), linha tracejada "LIMITE 100% DA RECEITA" na
+   *   base do mosaico e caixa hachurada "ESTOURO: +R$ X (+Y%)" abaixo.
    * opts: igual a layout(), mais mobile: true.
    */
   function layoutMobile(opts) {
-    var zoom = opts.zoom || 1;
+    var zoom = clamp(opts.zoom || 1, 0.7, 1.6);
     var revenue = opts.revenue || 0;
 
-    var items = (opts.expenses || [])
-      .filter(function (e) { return e.amount > 0; })
-      .slice()
-      .sort(function (a, b) {
-        if (b.amount !== a.amount) return b.amount - a.amount;
-        return String(a.name).localeCompare(b.name, "pt-BR");
-      });
+    var items = sortItems(opts.expenses);
     var totalExp = items.reduce(function (s, e) { return s + e.amount; }, 0);
     var isOverflow = totalExp > revenue && totalExp > 0;
+    var W = Math.max(240, opts.width || 320);
+    var n = items.length;
 
-    var W = Math.max(260, opts.width || 340);        // 1 linha = 100% da receita
-    var minW = Math.max(56, Math.min(W / 2, Math.max(76 * zoom, W / 4.2)));
-    var rowHBase = 88 * zoom;
-    var minH = 76 * zoom;
-    var maxAmt = items.length ? items[0].amount : 1;
+    /* Nº de colunas: 4 no normal (o maior vira a 1ª coluna inteira),
+       2 colunas altas no estouro — como nas referências. */
+    var nCols = n <= 1 ? 1 : (isOverflow ? 2 : Math.min(4, n));
+    nCols = Math.min(nCols, n);
+    var maxPerCol = Math.max(1, Math.ceil(n / nCols));
 
-    var sized = items.map(function (item) {
-      var idealW = revenue > 0
-        ? (item.amount / revenue) * W
-        : (item.amount / Math.max(1, totalExp)) * W;
-      var w = Math.max(minW, idealW);
-      var h = Math.max(minH, rowHBase * clamp(Math.sqrt(item.amount / maxAmt), 0.58, 1.25));
-      return { item: item, w: w, h: h, idealW: idealW };
-    });
+    var cols = [], sums = [];
+    for (var i = 0; i < nCols; i++) { cols.push([]); sums.push(0); }
 
-    // Prateleiras com linhas limitadas à largura W.
-    var rects = {};
-    var rows = [];
-    var x = 0, y = 0, rowH = 0, rowFirst = 0;
-    sized.forEach(function (b, i) {
-      if (x > 0 && x + b.w > W) {
-        rows.push({ y: y, h: rowH, firstIdx: rowFirst, lastIdx: i - 1 });
-        y += rowH + GAP;
-        x = 0;
-        rowH = 0;
-        rowFirst = i;
+    function pushBalanced(it) {
+      var best = -1;
+      for (var c = 0; c < nCols; c++) {
+        if (cols[c].length >= maxPerCol) continue;
+        if (best === -1 || sums[c] < sums[best] - 1e-9) best = c;
       }
-      rects[b.item.id] = { x: x, y: y, w: b.w, h: b.h };
-      x += b.w + GAP;
-      if (b.h > rowH) rowH = b.h;
-    });
-    if (items.length) rows.push({ y: y, h: rowH, firstIdx: rowFirst, lastIdx: items.length - 1 });
-    var contentH = items.length ? y + rowH : 0;
-
-    // Corte do limite de 100%: blocos cujo início já passou da capacidade
-    // (largura proporcional acumulada >= W) transbordam para baixo.
-    var cutIdx = items.length;
-    var limitY = contentH + 8;
-    var zoneTop = limitY + 26;
-    var zoneH = 0;
-    if (isOverflow) {
-      var cum = 0;
-      for (var i = 0; i < sized.length; i++) {
-        if (cum >= W - 1e-6) { cutIdx = i; break; }
-        cum += sized[i].idealW;
-      }
-      if (cutIdx < items.length) {
-        var cutRow = null;
-        for (var r = 0; r < rows.length; r++) {
-          if (rows[r].firstIdx <= cutIdx && cutIdx <= rows[r].lastIdx) { cutRow = rows[r]; break; }
-        }
-        var cutTop = cutRow ? cutRow.y : rects[items[cutIdx].id].y;
-        limitY = (cutRow ? cutRow.y + cutRow.h : contentH) + GAP * 2;
-        zoneTop = limitY + 12;
-        // Desloca os blocos excedentes para dentro da zona hachurada.
-        var dy = zoneTop - cutTop;
-        for (var j = cutIdx; j < items.length; j++) {
-          var rr = rects[items[j].id];
-          rr.y += dy;
-        }
-        var maxBottom = 0;
-        for (var k = cutIdx; k < items.length; k++) {
-          var rk = rects[items[k].id];
-          if (rk.y + rk.h > maxBottom) maxBottom = rk.y + rk.h;
-        }
-        zoneH = maxBottom + 42 - zoneTop;
-      } else {
-        // Excesso pequeno: linha logo abaixo dos blocos, zona só com o rótulo.
-        limitY = contentH + 8;
-        zoneTop = limitY + 12;
-        zoneH = 64;
-      }
+      if (best === -1) best = nCols - 1;
+      cols[best].push(it);
+      sums[best] += it.amount;
     }
 
-    var masterH = contentH;
-    var freeRect = null;
-    if (!isOverflow) {
-      var freeY = contentH + 10;
-      freeRect = { x: 0, y: freeY, w: W, h: 92 * zoom };
-      masterH = freeY + freeRect.h;
+    if (isOverflow || n <= nCols) {
+      /* Estouro: colunas altas equilibradas por soma. Poucos itens: um por coluna. */
+      items.forEach(pushBalanced);
     } else {
-      masterH = Math.max(contentH, zoneTop + zoneH);
+      /* Normal: o maior ocupa a primeira coluna do topo à base e os demais
+         preenchem as colunas seguintes em ordem de leitura (refs). */
+      cols[0].push(items[0]);
+      sums[0] = items[0].amount;
+      var rest = nCols - 1;
+      items.slice(1).forEach(function (it, k) {
+        var c = 1 + (k % rest);
+        cols[c].push(it);
+        sums[c] += it.amount;
+      });
+    }
+
+    /* Larguras ∝ soma da coluna, com piso de leitura e renormalização. */
+    var gapsW = (nCols - 1) * GAP;
+    var netW = Math.max(1, W - gapsW);
+    var colTot = sums.reduce(function (s, v) { return s + v; }, 0);
+    var minW = Math.min(netW / nCols, (isOverflow ? 62 : 66) * zoom);
+    var widths = cols.map(function (col, ci) {
+      var w = colTot > 0 ? (sums[ci] / colTot) * netW : netW / nCols;
+      return Math.max(minW, w);
+    });
+    var wSum = widths.reduce(function (s, v) { return s + v; }, 0);
+    if (wSum > netW) {
+      /* Estreitou demais? Tira o excesso só das colunas acima do piso. */
+      var flex = widths.map(function (w) { return Math.max(0, w - minW); });
+      var flexSum = flex.reduce(function (s, v) { return s + v; }, 0);
+      var deficit = wSum - netW;
+      widths = widths.map(function (w, ci) {
+        return flexSum > 0 ? Math.max(minW, w - (deficit * flex[ci]) / flexSum) : netW / nCols;
+      });
+    }
+
+    /* Altura do mosaico: nº de fileiras da coluna mais cheia. */
+    var maxRows = 1;
+    cols.forEach(function (col) { if (col.length > maxRows) maxRows = col.length; });
+    var rowH = isOverflow ? 50 : 74;
+    var masterH = Math.round(clamp(maxRows * rowH * zoom, 120, 360));
+
+    /* Alturas ∝ valor dentro da coluna, com piso de legibilidade (nome + valor
+       sempre visíveis, como nas referências) renormalizado para preencher a caixa. */
+    var minH = Math.round((isOverflow ? 42 : 48) * zoom);
+    /* masterH cresce o necessário para nenhum bloco ficar abaixo do piso. */
+    cols.forEach(function (col) {
+      var need = col.length * minH + (col.length - 1) * GAP;
+      if (need > masterH) masterH = need;
+    });
+    var rects = {};
+    var x = 0;
+    cols.forEach(function (col, ci) {
+      var w = widths[ci];
+      var gapsH = (col.length - 1) * GAP;
+      var colSum = sums[ci] || 1;
+      var extra = Math.max(0, masterH - gapsH - col.length * minH);
+      /* Normal: fileiras de altura igual e coluna de um só item ocupa tudo.
+         Estouro: altura ∝ valor dentro da coluna (rampa das refs). */
+      var evenH = !isOverflow ? (masterH - gapsH) / col.length : 0;
+      var y = 0;
+      col.forEach(function (item) {
+        var h = isOverflow ? minH + (item.amount / colSum) * extra : evenH;
+        rects[item.id] = { x: x, y: y, w: w, h: h };
+        y += h + GAP;
+      });
+      x += w + GAP;
+    });
+
+    var freeRect = null;
+    var limitY = masterH + 16;
+    var zoneTop = limitY + 12;
+    var zoneH = 0;
+    var masterHeight = masterH;
+
+    if (!isOverflow) {
+      freeRect = { x: 0, y: masterH + 12, w: W, h: Math.round(92 * zoom) };
+      masterHeight = freeRect.y + freeRect.h;
+    } else {
+      zoneH = Math.round(78 * zoom);
+      masterHeight = zoneTop + zoneH;
     }
 
     return {
       items: items,
       rects: rects,
+      cols: cols.map(function (col, ci) { return { items: col, total: sums[ci], width: widths[ci] }; }),
       totalExpenses: totalExp,
       revenue: revenue,
       isOverflow: isOverflow,
       overflowAmount: isOverflow ? totalExp - revenue : 0,
       pctUsed: revenue > 0 ? (totalExp / revenue) * 100 : (totalExp > 0 ? 100 : 0),
       masterWidth: W,
-      masterHeight: masterH,
+      masterHeight: masterHeight,
+      mosaicHeight: masterH,
       capacityX: W,
       usedWidth: W,
       wrapLimit: W,
@@ -320,17 +342,23 @@
   }
 
   /* ------------------------------------------------------------- Renderização */
-  /** HTML do modo mobile (Etapa 06): linha horizontal do limite + zona de estouro. */
+  /**
+   * HTML do modo mobile (ref-mobile-inicio.png / ref-mobile-estourado.png):
+   * mosaico absoluto + linha do limite 100% + zona hachurada de estouro ou
+   * faixa tracejada de saldo livre (largura total, abaixo do mosaico).
+   */
   function renderMobileHTML(opts) {
     var res = opts.result;
-    var moneyShort = opts.moneyShort;
+    var moneyRaw = opts.moneyShort;
+    /* refs: sinais colados no valor ("-R$ 1.450") — só na renderização mobile */
+    function moneyShort(v) { return String(moneyRaw(v)).replace("- R$ ", "-R$ "); }
     var money = opts.money;
     var fmtPct = opts.fmtPct;
 
     function esc(v) {
       return String(v == null ? "" : v)
         .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/\"/g, "&quot;");
     }
 
     var html = '<div class="blocks-viewport"><div class="blocks-master" style="width:' +
@@ -343,7 +371,7 @@
       html += '<span class="limit-label-h" style="top:' + Math.round(res.limitY) + 'px;">' +
         "LIMITE 100% DA RECEITA</span>";
       html += '<span class="overflow-zone-h__label" style="top:' +
-        Math.round(res.zoneTop + res.zoneH - 32) + 'px;">ESTOURO: +' +
+        Math.round(res.zoneTop + res.zoneH - 34) + 'px;">ESTOURO: +' +
         esc(moneyShort(res.overflowAmount)) +
         (res.revenue > 0 ? " (+" + fmtPct(res.pctUsed - 100) + ")" : "") + "</span>";
     }
@@ -354,23 +382,33 @@
       var bg = res.isOverflow ? crimsonRamp(index, res.items.length) : item.color;
       var pct = res.revenue > 0 ? fmtPct((item.amount / res.revenue) * 100) : "—";
       var title = item.name + " — " + money(item.amount) + " (" + pct + " da receita)";
+      var showValue = r.w >= 52 && r.h >= 40;
+      var showPct = !res.isOverflow && r.w >= 62 && r.h >= 62;
+      var tier = (r.w < 74 || r.h < 58) ? " block--tight" : "";
+      var bw = Math.max(10, Math.round(r.w - GAP));
+      var bh = Math.max(10, Math.round(r.h - GAP));
+      var valueText = moneyShort(item.amount);
+      /* Fonte do valor ajustada à largura útil: nunca corta o número (refs). */
+      var avail = bw - (tier ? 15 : 19);
+      var fsBase = tier ? 11.5 : 13;
+      var fs = Math.max(8.5, Math.min(fsBase, avail / Math.max(1, valueText.length * 0.68)));
+      var fit = Math.abs(fs - fsBase) > 0.2 ? "--block-fs:" + fs.toFixed(1) + "px;" : "";
 
       html += '<button type="button" class="block' + (res.isOverflow ? " block--over" : "") +
+        (showValue ? "" : " block--micro") +
+        tier +
         '" data-block-id="' + item.id + '" title="' + esc(title) +
         '" style="left:' + Math.round(r.x + 1.5) + "px;top:" + Math.round(r.y + 1.5) +
-        "px;width:" + Math.max(10, Math.round(r.w - GAP)) + "px;height:" +
-        Math.max(10, Math.round(r.h - GAP)) + "px;background:" + bg + ';">';
+        "px;width:" + bw + "px;height:" + bh + "px;" + fit + "background:" + bg + ';">' +
+        '<span class="block__inner">';
 
+      /* Bolinha da cor original: o CSS so mostra no estado estourado (refs). */
       html += '<span class="block__cat-dot" style="background:' + item.color + '" title="' +
         esc(item.categoryName || "") + '"></span>';
       html += '<span class="block__name">' + esc(item.name) + "</span>";
-      if (r.w >= 60) {
-        html += '<span class="block__value">' + esc(moneyShort(item.amount)) + "</span>";
-      }
-      if (r.w >= 78 && r.h >= 50) {
-        html += '<span class="block__pct">' + pct + "</span>";
-      }
-      html += "</button>";
+      if (showValue) html += '<span class="block__value">' + esc(valueText) + "</span>";
+      if (showPct) html += '<span class="block__pct">' + pct + "</span>";
+      html += "</span></button>";
     });
 
     if (res.freeRect) {

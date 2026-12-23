@@ -90,6 +90,26 @@
     return isFinite(p) ? p : 0;
   }
 
+  /**
+   * Percentual no padrão das referências MOBILE (ref-mobile-*.png):
+   * valores a partir de 10% aparecem arredondados ("65%", "114%"); abaixo de
+   * 10% mantêm uma casa decimal ("9,6%"). Só muda o texto — o desktop continua
+   * usando fmtPercent.
+   */
+  function fmtPercentMobile(p) {
+    var v = isFiniteNumber(p) ? p : 0;
+    var abs = Math.abs(v);
+    var sign = v < 0 ? "-" : "";
+    var text;
+    if (abs >= 10) {
+      text = String(Math.round(abs));
+    } else {
+      text = String(Math.round(abs * 10) / 10).replace(".", ",");
+      if (/,0$/.test(text)) text = text.slice(0, -2);   // "9,0%" → "9%"
+    }
+    return sign + text + "%";
+  }
+
   function fmtPercent(p) {
     var v = isFiniteNumber(p) ? p : 0;
     var rounded = Math.round(v * 10) / 10;
@@ -699,6 +719,7 @@
     urgentExpenses: urgentExpenses,
     safePercent: safePercent,
     fmtPercent: fmtPercent,
+    fmtPercentMobile: fmtPercentMobile,
     currentMonthKey: currentMonthKey,
     parseMonthKey: parseMonthKey,
     isValidMonthKey: isValidMonthKey,

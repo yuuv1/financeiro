@@ -636,6 +636,15 @@
         });
         var grid = document.querySelector(".recurring-grid");
         if (grid) grid.setAttribute("data-mseg", seg);
+        /* Mobile (ref-mobile-recorrentes.png): as duas seções ficam visíveis —
+           o segmentado atua como âncora e rola até a seção escolhida. */
+        var isMobile = window.matchMedia && window.matchMedia("(max-width: 900px)").matches;
+        if (isMobile) {
+          var sect = document.querySelector('.recurring-grid [data-sect="' + seg + '"]');
+          if (sect && typeof sect.scrollIntoView === "function") {
+            sect.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        }
       });
     }
 
