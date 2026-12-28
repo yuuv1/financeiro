@@ -1186,6 +1186,18 @@ textarea.input { height: auto; padding: 9px 11px; resize: vertical; }
   border-color: var(--accent);
   color: var(--text-inverse);
 }
+/* Card "Notificações no celular" */
+.notify-days-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; margin-top: 14px; flex-wrap: wrap;
+}
+.notify-days-row .field-label { font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
+.notify-days-row.is-off { opacity: .55; }
+.notify-days-seg { grid-template-columns: auto auto auto; margin-left: auto; }
+.notify-days-seg .seg-btn.is-selected {
+  background: var(--accent); border-color: var(--accent); color: var(--text-inverse);
+}
+#notifyStatusArea .backup-actions { margin-top: 12px; margin-bottom: 0; }
 .proportion {
   display: flex; align-items: center; gap: 12px;
   border: 1px solid var(--border); border-radius: 10px;
@@ -2055,15 +2067,22 @@ body { min-height: 100vh; min-height: 100dvh; }
   .sheet-fields .field-label { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-top: 6px; }
   .sheet-fields select { width: 100%; }
 
-  /* Popover do sino como bottom sheet */
+  /* Popover do sino como bottom sheet — ancorado ACIMA da bottom-nav.
+     O popover vive dentro da .topbar (stacking context z-40), então a
+     bottom-nav fixa (z-90) ficaria POR CIMA do sheet se ele ocupasse a
+     base da tela: o último item dos alertas ficava escondido atrás dela. */
   .notif-pop {
     position: fixed !important; left: 0; right: 0; top: auto;
-    bottom: 0; width: auto; max-width: none;
+    bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom, 0px));
+    width: auto; max-width: none;
     border-radius: 20px 20px 0 0; z-index: 210;
-    max-height: 72dvh; overflow-y: auto;
-    padding-bottom: env(safe-area-inset-bottom);
+    max-height: 72vh; max-height: 72dvh;
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
     box-shadow: 0 -10px 30px rgba(15, 23, 42, .18);
   }
+  /* Um único container de rolagem (o próprio sheet): sem a cap interna de
+     340px do desktop, a lista completa rola até o fim acima da nav. */
+  .notif-pop .notif-pop__body { max-height: none; overflow-y: visible; }
 }
 
 @media (max-width: 420px) {

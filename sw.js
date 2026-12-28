@@ -11,7 +11,7 @@
    - Todos os caminhos são relativos (./...): funciona na raiz do domínio
      ou em subpasta (ex.: usuario.github.io/cashflow/).
    ============================================================================ */
-const CACHE_NAME = 'cashflow-v7';   // v7: Authorization na nuvem + SW instala de novo (sem ícone fantasma)
+const CACHE_NAME = 'cashflow-v8';   // v8: notify.js no shell + avisos no celular (snapshot/periodicsync/notificationclick)
 
 const APP_SHELL = [
   './',
@@ -32,6 +32,7 @@ const APP_SHELL = [
   './js/ui-cashflow.js',
   './js/ui-reports.js',
   './js/ui-settings.js',
+  './js/notify.js',
   './js/pwa.js',
   './js/app.js',
   './assets/icons/icon-192.png',
@@ -84,6 +85,81 @@ self.addEventListener('message', function (event) {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
+});
+
+/* ============================================================================
+   AVISOS NO CELULAR (js/notify.js + este SW)
+   ----------------------------------------------------------------------------
+   - A página posta um snapshot do resumo de urgências (NOTIFY_SNAPSHOT);
+     guardamos em cache para o lembrete funcionar com o app fechado.
+   - periodicsync (PWA instalado, Android/Chrome): mostra o lembrete diário
+     a partir do snapshot — no máximo 1 por dia (sentDay no snapshot).
+   - notificationclick: foca uma janela existente ou abre o app.
+   ============================================================================ */
+const NOTIFY_CACHE = 'cashflow-notify-v1';
+const SNAPSHOT_URL = './notify-snapshot';
+const PERIODIC_TAG = 'cashflow-reminder';
+
+function dayToken() { return new Date().toDateString(); }
+
+function readSnapshot() {
+  return caches.open(NOTIFY_CACHE).then(function (cache) {
+    return cache.match(SNAPSHOT_URL).then(function (hit) {
+      return hit ? hit.json() : null;
+    });
+  }).catch(function () { return null; });
+}
+
+function writeSnapshot(snap) {
+  return caches.open(NOTIFY_CACHE).then(function (cache) {
+    return cache.put(SNAPSHOT_URL, new Response(JSON.stringify(snap),
+      { headers: { 'Content-Type': 'application/json' } }));
+  }).catch(function () { /* noop */ });
+}
+
+/** Lembrete diário a partir do snapshot: 1 por dia, com conteúdo novo. */
+function showReminder() {
+  return readSnapshot().then(function (snap) {
+    if (!snap || !snap.title || !snap.count) return null;
+    if (snap.sentDay === dayToken()) return null;
+    snap.sentDay = dayToken();
+    return self.registration.showNotification(snap.title, {
+      body: snap.body || '',
+      icon: './assets/icons/icon-192.png',
+      badge: './assets/icons/icon-192.png',
+      tag: 'cashflow-urgent',
+      renotify: true,
+      data: { url: './index.html' }
+    }).then(function () { return writeSnapshot(snap); });
+  });
+}
+
+self.addEventListener('message', function (event) {
+  var data = event.data || {};
+  if (data.type === 'NOTIFY_SNAPSHOT' && data.snapshot) {
+    event.waitUntil(writeSnapshot(data.snapshot));
+  }
+});
+
+try {
+  self.addEventListener('periodicsync', function (event) {
+    if (event.tag !== PERIODIC_TAG) return;
+    event.waitUntil(showReminder());
+  });
+} catch (e) { /* SW antigo sem periodicsync */ }
+
+self.addEventListener('notificationclick', function (event) {
+  event.notification.close();
+  var target = (event.notification.data && event.notification.data.url) || './index.html';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        var client = list[i];
+        if ('focus' in client) return client.focus();
+      }
+      return self.clients.openWindow(target);
+    })
+  );
 });
 
 /* --------------------------------------------------------------- Fetch */

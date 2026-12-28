@@ -622,6 +622,9 @@
     renderRecurringRevenues();
     renderCloseMonthCard();
     renderThemeCard();
+    if (window.CashFlow.notify && window.CashFlow.notify.renderCard) {
+      window.CashFlow.notify.renderCard();
+    }
     if (window.CashFlow.pwa && window.CashFlow.pwa.renderCard) {
       window.CashFlow.pwa.renderCard();
     }
