@@ -492,6 +492,9 @@
     if (window.CashFlow.pwa && window.CashFlow.pwa.bind) {
       window.CashFlow.pwa.bind(function () { return ctx; });
     }
+    if (window.CashFlow.notify && window.CashFlow.notify.bind) {
+      window.CashFlow.notify.bind(function () { return ctx; });
+    }
 
     // Nuvem: adota o documento mais novo vindo da sincronização (LWW) e
     // re-renderiza; liga o card de Configurações e os gatilhos automáticos.

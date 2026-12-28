@@ -59,6 +59,20 @@ function boot() {
         ok: false, status: 503,
         text: () => Promise.resolve('{"message":"offline no teste"}')
       });
+      // Stub da Notification API (jsdom não tem) para os testes de avisos
+      const notifyCalls = [];
+      function NotificationStub(title, opts) {
+        notifyCalls.push({ title: title, opts: opts || {} });
+        this.close = () => {};
+      }
+      NotificationStub.permission = "default";
+      NotificationStub.requestPermission = function (cb) {
+        NotificationStub.permission = "granted";
+        if (typeof cb === "function") cb("granted");
+        return Promise.resolve("granted");
+      };
+      NotificationStub.__calls = notifyCalls;
+      window.Notification = NotificationStub;
     }
   }).then((dom) => new Promise((resolve) => {
     const t0 = Date.now();
@@ -300,6 +314,81 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     "CSS: chrome por tela (topbar ausente no Fluxo)");
   ok(css.includes(".report-type-toggle button") && css.includes("background: #151924; color: #fff;"),
     "CSS: segmentado de exporta\u00e7\u00e3o com tom escuro (ref-relatorios)");
+
+  /* Avisos no celular (js/notify.js) + sheet do sino acima da bottom-nav */
+  ok(!!d.getElementById("notifyStatusArea") && !!d.querySelector(".notify-card"),
+    "card Notificações presente no HTML");
+  ok(!!d.querySelector('script[src="js/notify.js"]'), "notify.js carregado no index");
+  const notify = w.CashFlow.notify;
+  ok(!!notify && typeof notify.tick === "function" && typeof notify.computeSnapshot === "function",
+    "CashFlow.notify registrado");
+  ok(!!notifyAreaToggle(), "card Notificações renderizado com toggle");
+
+  function notifyAreaToggle() {
+    return d.querySelector("#notifyStatusArea #notifyToggle");
+  }
+
+  // Ativar: toggle → requestPermission (stub) → meta por aparelho
+  notifyAreaToggle().click();
+  await sleep(40);
+  ok(notify.isEnabled() === true, "notificações ativadas (meta por aparelho)");
+  ok(w.Notification.permission === "granted", "permissão concedida ao ativar");
+  ok(/Antecedência/.test(d.getElementById("notifyStatusArea").textContent),
+    "card mostra antecedência após ativar");
+
+  // Antecedência: seg 7 dias → meta atualizada + snapshot usa o novo valor
+  d.querySelector('#notifyDaysSeg [data-notify-days="7"]').click();
+  await sleep(30);
+  ok(notify.daysAhead() === 7, "antecedência trocada para 7 dias");
+  ok(notify.computeSnapshot(w.CashFlow.state.createEmptyState()).days === 7,
+    "snapshot usa a antecedência escolhida");
+
+  // Teste manual → notificação nativa via fallback new Notification
+  const beforeCalls = w.Notification.__calls.length;
+  d.getElementById("btnNotifyTest").click();
+  await sleep(20);
+  ok(w.Notification.__calls.length === beforeCalls + 1, "botão de teste dispara notificação nativa");
+  const lastCall = w.Notification.__calls[w.Notification.__calls.length - 1];
+  ok(lastCall.opts.tag === "cashflow-urgent" && /CashFlow/.test(lastCall.title),
+    "notificação com tag dedicada e título CashFlow");
+  ok(/conta|ordem/.test(lastCall.opts.body), "corpo do aviso em pt-BR");
+
+  // Dedupe: mesmo dia + mesmo conjunto de urgências não repete o aviso;
+  // conjunto mudando (nova conta atrasada) notifica de novo.
+  const seeded = w.CashFlow.state.createEmptyState();
+  seeded.months["2026-12"] = {
+    key: "2026-12", status: "open", revenues: [],
+    expenses: [{ id: "x1", name: "Conta teste", amount: 100, categoryId: null, dueDate: "2026-01-01", status: "pending" }]
+  };
+  const callsBeforeTick = w.Notification.__calls.length;
+  notify.tick(false, seeded);
+  await sleep(20);
+  ok(w.Notification.__calls.length === callsBeforeTick + 1, "tick com urgência mostra aviso");
+  ok(/1 conta atrasada/.test(w.Notification.__calls[w.Notification.__calls.length - 1].opts.body),
+    "corpo do aviso aponta a conta atrasada");
+  notify.tick(false, seeded);
+  await sleep(20);
+  ok(w.Notification.__calls.length === callsBeforeTick + 1, "dedupe: mesmo dia/conjunto não repete");
+  seeded.months["2026-12"].expenses.push({
+    id: "x2", name: "Nova atrasada", amount: 50, categoryId: null,
+    dueDate: w.CashFlow.state.todayISO(), status: "pending"
+  });
+  notify.tick(false, seeded);
+  await sleep(20);
+  ok(w.Notification.__calls.length === callsBeforeTick + 2,
+    "conjunto mudando (nova conta) notifica de novo mesmo no mesmo dia");
+
+  // Sheet do sino: ancorado ACIMA da bottom-nav (último item visível) +
+  // rolagem única (sem a cap interna de 340px no mobile)
+  ok(css.includes("bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom, 0px))") &&
+    css.includes(".notif-pop .notif-pop__body { max-height: none; overflow-y: visible; }"),
+    "CSS: sheet do sino acima da bottom-nav, rolagem única (item final visível)");
+
+  // SW: clicável + lembrete com app fechado + notify.js no cache shell
+  const swSrc = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
+  ok(swSrc.includes("./js/notify.js") && swSrc.includes("notificationclick") &&
+    swSrc.includes("periodicsync") && swSrc.includes("NOTIFY_SNAPSHOT"),
+    "SW: notify.js no shell + notificationclick/periodicsync/snapshot");
 
   console.log("\n" + passed + " ok, " + failed + " falhas");
   dom.window.close();
