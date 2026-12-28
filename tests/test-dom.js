@@ -223,6 +223,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const bgs = Array.from(htmlO.matchAll(/background:(rgb\([^)]+\))/g)).map((x) => x[1]);
   ok(bgs.length >= 3 && new Set(bgs).size >= 2, "render mobile: rampa de vermelhos (cores distintas)");
 
+  // Layout/render desktop puro (blocks.js) — piso da zona livre (sobra):
+  // com ~98% alocado a caixa "SALDO LIVRE / DISPONÍVEL" mantém largura mínima
+  // e o valor da sobra fica visível (print: R$ 40 espremido em ~20px).
+  const expsFull = [
+    { id: "a", name: "Cartão", amount: 1400, color: "#EC4899", categoryId: "c1", categoryName: "cartão" },
+    { id: "b", name: "Pai", amount: 560, color: "#8B5CF6", categoryId: "c2", categoryName: "básicas" }
+  ];
+  const resD = B.layout({ expenses: expsFull, revenue: 2000, width: 1200, zoom: 1 });
+  ok(resD.isOverflow === false && !!resD.freeRect, "layout desktop: zona livre presente sem estouro");
+  ok(resD.freeRect.w >= 168, "layout desktop: sobra com largura mínima p/ texto visível (98% alocado)");
+  ok(resD.usedWidth + resD.freeRect.w <= 1200 + 2, "layout desktop: piso da sobra comprime os blocos sem estourar a caixa");
+  const htmlD = B.renderHTML(Object.assign({ result: resD }, fmt));
+  ok(htmlD.includes("SALDO LIVRE / DISPONÍVEL:") && htmlD.includes("R$ 40,00"),
+    "render desktop: sobra com rótulo completo e valor");
+  const resHalf = B.layout({ expenses: expsFull.slice(0, 1), revenue: 2000, width: 1200, zoom: 1 });
+  ok(resHalf.freeRect.w >= 168 && resHalf.freeRect.w > resD.freeRect.w,
+    "layout desktop: sobra proporcional intacta quando já cabe o texto");
+  const resNarrow = B.layout({ expenses: expsFull, revenue: 2000, width: 280, zoom: 1 });
+  ok(resNarrow.freeRect.w >= 86, "layout desktop: piso da sobra cede em caixa estreita (variante curta legível)");
+
   // Navegação: trocar aba atualiza body[data-tab] e o painel
   const navFluxo = Array.from(d.querySelectorAll(".bottom-nav__item"))
     .find((b) => b.getAttribute("data-tab") === "fluxo");
