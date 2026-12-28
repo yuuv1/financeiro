@@ -13,7 +13,8 @@
    - cada bloco: nome em cima, valor em R$ em negrito no meio, % da receita
      abaixo; blocos pequenos reduzem a fonte / modo compacto (nunca estouram);
    - estado normal: cor sólida da categoria + zona livre à direita com
-     "SALDO LIVRE / DISPONÍVEL:" (borda tracejada);
+     "SALDO LIVRE / DISPONÍVEL:" (borda tracejada) — a sobra tem piso de
+     largura (FREE_MIN_W) para o texto ficar sempre legível;
    - estouro (>100%): blocos em tons de carmesim/bordô, linha tracejada no
      limite de 100% ("LIMITE 100% DA RECEITA") e zona hachurada à direita do
      limite com "ESTOURO DO ORÇAMENTO: +R$ X (XX,X% ACIMA DO LIMITE)";
@@ -35,6 +36,9 @@
   var HEIGHT_MAX = 430;
   var ZONE_MIN_W = 168;        // zona de estouro: largura mínima para o texto
   var ZONE_MAX_RATIO = 0.42;
+  var FREE_MIN_W = 174;        // zona livre (sobra): largura mínima p/ o texto
+                               // (rótulo "SALDO LIVRE / DISPONÍVEL:" ≈ 155px em
+                               // Inter Bold 10.5px + padding 12px + folga)
 
   function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
 
@@ -277,6 +281,12 @@
       capacityX = W;
       usedW = revenue > 0 ? Math.round(W * (totalExp / revenue)) : 0;
       freeW = W - usedW;
+      /* Piso de leitura da sobra: mesmo com ~98% da receita alocada, a caixa
+         "SALDO LIVRE / DISPONÍVEL" mantém largura mínima e o texto continua
+         visível — os blocos encolhem proporcionalmente para abrir o espaço.
+         Em containers estreitos o piso cede até metade da caixa. */
+      var freeMin = Math.round(Math.min(FREE_MIN_W, W * 0.5));
+      if (freeW < freeMin) { freeW = freeMin; usedW = W - freeW; }
     } else if (revenue > 0) {
       var ideal = W * (totalExp / revenue - 1);
       zoneW = Math.round(clamp(ideal, Math.min(ZONE_MIN_W, W * ZONE_MAX_RATIO), W * ZONE_MAX_RATIO));
