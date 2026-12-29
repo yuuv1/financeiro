@@ -29,6 +29,25 @@
   function $(id) { return document.getElementById(id); }
   function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
 
+  /** Celular/tablet (≤900px): bottom sheet — sem foco automático ao abrir,
+      senão o teclado sobe de cara e cobre a folha. O teclado abre nativamente
+      quando o usuário toca num campo. Foco automático só no desktop. */
+  function focusOnOpen(id, select) {
+    var mobile = false;
+    try {
+      mobile = !!(window.matchMedia && window.matchMedia("(max-width: 900px)").matches);
+    } catch (e) {
+      mobile = (window.innerWidth || 1200) <= 900;
+    }
+    setTimeout(function () {
+      if (mobile) return;
+      var input = $(id);
+      if (!input) return;
+      input.focus();
+      if (select) input.select();
+    }, 30);
+  }
+
   /* ============================================================ RENDER */
   function render(context) {
     ctx = context;
@@ -358,10 +377,8 @@
         });
       }
     }
-    setTimeout(function () {
-      var input = $("fixName");
-      if (input) { input.focus(); if (!isCreate) input.select(); }
-    }, 30);
+    /* Celular: sem foco automático (teclado só ao tocar num campo). */
+    focusOnOpen("fixName", !isCreate);
   }
 
   /* ================================================ FORMULÁRIO: PARCELAMENTO */
