@@ -64,12 +64,17 @@
   }
 
   /**
-   * Contas não pagas (pendentes + atrasadas) de TODOS os meses, ordenadas
-   * por vencimento: [{ id, name, amount, dueDate, categoryName, monthKey }].
+   * Contas não pagas (pendentes + atrasadas), ordenadas por vencimento:
+   * [{ id, name, amount, dueDate, categoryName, monthKey }].
+   * opts: { fromKey, toKey } — filtra INCLUSIVE pelo mês (YYYY-MM) a que a
+   * conta pertence, para exportar só o período que o usuário quer.
    */
-  function collectUnpaid(db) {
+  function collectUnpaid(db, opts) {
+    opts = opts || {};
     var items = [];
     Object.keys((db && db.months) || {}).sort().forEach(function (key) {
+      if (opts.fromKey && key < opts.fromKey) return;
+      if (opts.toKey && key > opts.toKey) return;
       ((db.months[key] && db.months[key].expenses) || []).forEach(function (exp) {
         if (!exp || exp.status === "paid" || !exp.dueDate) return;
         var cat = S.categoryById(db, exp.categoryId);
@@ -87,6 +92,19 @@
       return String(a.dueDate).localeCompare(String(b.dueDate));
     });
     return items;
+  }
+
+  /** Meses (YYYY-MM) que têm contas não pagas, ordenados. */
+  function monthsWithUnpaid(db) {
+    var keys = [];
+    Object.keys((db && db.months) || {}).sort().forEach(function (key) {
+      var exps = (db.months[key] && db.months[key].expenses) || [];
+      for (var i = 0; i < exps.length; i++) {
+        var exp = exps[i];
+        if (exp && exp.status !== "paid" && exp.dueDate) { keys.push(key); return; }
+      }
+    });
+    return keys;
   }
 
   /**
@@ -185,6 +203,7 @@
   window.CashFlow = window.CashFlow || {};
   window.CashFlow.ical = {
     collectUnpaid: collectUnpaid,
+    monthsWithUnpaid: monthsWithUnpaid,
     buildEventLink: buildEventLink,
     buildICS: buildICS,
     icalEscape: icalEscape,
