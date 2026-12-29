@@ -11,7 +11,7 @@
    - Todos os caminhos são relativos (./...): funciona na raiz do domínio
      ou em subpasta (ex.: usuario.github.io/cashflow/).
    ============================================================================ */
-const CACHE_NAME = 'cashflow-v9';   // v9: ical.js no shell (agenda do Google: link por conta + .ics)
+const CACHE_NAME = 'cashflow-v10';  // v10: mosaico re-medido (ResizeObserver + largura do encaixe)
 
 const APP_SHELL = [
   './',
