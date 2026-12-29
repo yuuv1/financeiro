@@ -734,11 +734,13 @@
               <h2 class="card-title">Dados e Backup</h2>
               <p class="card-subtitle">Salvo no dispositivo — e na nuvem quando você entra na sua conta</p>
               <div class="backup-actions">
+                <button class="btn btn-secondary btn-sm" id="btnExportICS">Agenda do Google (.ics)</button>
                 <button class="btn btn-secondary btn-sm" id="btnExportJSON">Exportar Backup (.json)</button>
                 <button class="btn btn-secondary btn-sm" id="btnImportJSON">Importar Backup</button>
                 <button class="btn btn-secondary btn-sm" id="btnExportCSV">Exportar CSV</button>
                 <button class="btn btn-danger-outline btn-sm" id="btnResetAll">Zerar Todos os Dados</button>
               </div>
+              <p class="muted backup-hint">Agenda: arquivo com todas as contas não pagas + lembretes — no Google Calendar (PC): Configurações → Importar e exportar. No celular: abra o arquivo baixado e toque em "Adicionar tudo".</p>
               <input type="file" id="importFileInput" accept=".json,application/json" hidden />
             </section>
 
@@ -807,6 +809,7 @@
 
   <!-- SCRIPTS SEM ES MODULES (COMPATÍVEL COM file://) -->
   <script src="js/state.js"></script>
+  <script src="js/ical.js"></script>
   <script src="js/blocks.js"></script>
   <script src="js/ui-recurring.js"></script>
   <script src="js/modals.js"></script>

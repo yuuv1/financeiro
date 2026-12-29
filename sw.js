@@ -11,7 +11,7 @@
    - Todos os caminhos são relativos (./...): funciona na raiz do domínio
      ou em subpasta (ex.: usuario.github.io/cashflow/).
    ============================================================================ */
-const CACHE_NAME = 'cashflow-v8';   // v8: notify.js no shell + avisos no celular (snapshot/periodicsync/notificationclick)
+const CACHE_NAME = 'cashflow-v9';   // v9: ical.js no shell (agenda do Google: link por conta + .ics)
 
 const APP_SHELL = [
   './',
@@ -25,6 +25,7 @@ const APP_SHELL = [
   './js/cloud-ui.js',
   './js/theme.js',
   './js/state.js',
+  './js/ical.js',
   './js/blocks.js',
   './js/ui-recurring.js',
   './js/modals.js',

@@ -478,6 +478,63 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     swSrc.includes("periodicsync") && swSrc.includes("NOTIFY_SNAPSHOT"),
     "SW: notify.js no shell + notificationclick/periodicsync/snapshot");
 
+  /* Agenda do Google (js/ical.js): link TEMPLATE por conta + .ics completo */
+  const ical = w.CashFlow.ical;
+  ok(!!ical && typeof ical.buildICS === "function" && typeof ical.buildEventLink === "function",
+    "CashFlow.ical registrado");
+  ok(!!d.querySelector('script[src="js/ical.js"]') && !!d.getElementById("btnExportICS"),
+    "ical.js no index + botão Agenda do Google presente");
+
+  const unpaid = ical.collectUnpaid({
+    months: {
+      "2026-12": { expenses: [
+        { id: "a1", name: "aluguel", amount: 900, categoryId: null, dueDate: "2026-12-19", status: "pending" },
+        { id: "a2", name: "pago", amount: 100, categoryId: null, dueDate: "2026-12-01", status: "paid" }
+      ]},
+      "2026-11": { expenses: [
+        { id: "a3", name: "atrasada, velha", amount: 50, categoryId: null, dueDate: "2026-11-30", status: "pending" }
+      ]},
+      "2026-13": { expenses: [ { id: "x", name: "sem data", amount: 1, dueDate: null, status: "pending" } ] }
+    }
+  });
+  ok(unpaid.length === 2 && unpaid[0].id === "a3" && unpaid[1].id === "a1",
+    "ical: contas não pagas de todos os meses, ordenadas por vencimento");
+
+  const link = ical.buildEventLink({ name: "crédito", amount: 1747.95, dueDate: "2026-12-19", categoryName: "cartão" }, { hide: false });
+  ok(link.startsWith("https://calendar.google.com/calendar/render?action=TEMPLATE") &&
+    link.includes("dates=20261219/20261220") &&
+    link.split("text=")[1].split("&")[0] === encodeURIComponent("crédito — R$ 1.747,95"),
+    "ical: link TEMPLATE com datas (fim exclusivo) e título com valor");
+  const linkHidden = ical.buildEventLink({ name: "crédito", amount: 1747.95, dueDate: "2026-12-19" }, { hide: true });
+  ok(!linkHidden.includes("R%24") && linkHidden.includes("text=cr%C3%A9dito"),
+    "ical: com privacidade o título não mostra o valor");
+
+  const ics = ical.buildICS(unpaid, { hide: false, stamp: "2026-12-28" });
+  ok((ics.match(/BEGIN:VEVENT/g) || []).length === 2 && ics.includes("UID:cashflow-a1@cashflow.app"),
+    "ics: um VEVENT por conta com UID estável");
+  ok((ics.match(/BEGIN:VALARM/g) || []).length === 4 && ics.includes("TRIGGER:-P1D") && ics.includes("TRIGGER:-PT9H"),
+    "ics: 2 lembretes por conta (1 dia antes + no dia)");
+  ok(ics.includes("DTSTART;VALUE=DATE:20261130") && ics.includes("DTEND;VALUE=DATE:20261201"),
+    "ics: dia inteiro com DTEND exclusivo");
+  ok(ics.includes("SUMMARY:atrasada\\, velha — R$ 50"), "ics: vírgula escapada no SUMÁRIO");
+  const icsLong = ical.buildICS(unpaid.concat([{
+    id: "long", name: "Conta com nome muito comprido para forçar a dobra de linhas do RFC 5545",
+    amount: 12345.67, dueDate: "2027-01-05", categoryName: "Sem categoria", monthKey: "2027-01"
+  }]), { hide: false, stamp: "2026-12-28" });
+  ok(icsLong.split("\r\n").every((l) => l.length <= 75) && icsLong.includes("\r\n ") &&
+    icsLong.endsWith("END:VCALENDAR\r\n"),
+    "ics: linhas dobradas ≤ 75 com CRLF");
+  const icsHidden = ical.buildICS(unpaid, { hide: true, stamp: "2026-12-28" });
+  ok(!/SUMMARY:[^\r\n]*R\$/.test(icsHidden), "ics: com privacidade o evento não mostra valor");
+
+  // Botão Google Calendar no sheet de despesa (link por conta)
+  w.CashFlow.modals.openExpenseEditor(null, monthKey);
+  await sleep(50);
+  const gcalBtn = d.getElementById("modalCard").querySelector("#expPopGCalBtn");
+  ok(!!gcalBtn, "sheet de despesa com botão Google Calendar (link por conta)");
+  d.querySelector("#modalCard [data-modal-close]").click();
+  await sleep(30);
+
   /* Aba Relatórios no celular: canvas do tamanho real (sem canvas de fallback
      520px espremido) + legenda do donut com 1 categoria por linha e % visível */
   const css900 = css; // stylesheet já carregado acima
@@ -543,6 +600,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(Array.from(rows).every((r) => r.querySelector(".report-legend-name") &&
     r.querySelector(".report-legend-value")),
     "legenda: nome + valor em cada linha (divisões legíveis)");
+
+  // Exportação Agenda (.ics) com doc real semeado: academia pendente → VEVENT
+  const navCfg = Array.from(d2.querySelectorAll(".bottom-nav__item"))
+    .find((b) => b.getAttribute("data-tab") === "configuracoes");
+  navCfg.click();
+  await sleep(80);
+  let icsFile = null;
+  const origDl = w2.CashFlow.storage.downloadFile;
+  w2.CashFlow.storage.downloadFile = function (name, content, mime) {
+    icsFile = { name, content, mime };
+    return origDl.call(this, name, content, mime);
+  };
+  d2.getElementById("btnExportICS").click();
+  await sleep(40);
+  w2.CashFlow.storage.downloadFile = origDl;
+  ok(!!icsFile && /^cashflow-contas-\d{4}-\d{2}-\d{2}\.ics$/.test(icsFile.name),
+    "agenda: download .ics com nome datado");
+  ok(icsFile && icsFile.mime === "text/calendar" &&
+    icsFile.content.startsWith("BEGIN:VCALENDAR") && icsFile.content.includes("UID:cashflow-e3@cashflow.app"),
+    "agenda: .ics com VEVENT da conta pendente semeada");
 
   dom2.window.close();
 
