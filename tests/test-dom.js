@@ -403,6 +403,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(css.includes(".report-type-toggle button") && css.includes("background: #151924; color: #fff;"),
     "CSS: segmentado de exporta\u00e7\u00e3o com tom escuro (ref-relatorios)");
 
+  // Configurações no desktop: colunas balanceadas (masonry 2/3) sem tocar
+  // no mobile (≤900px continua grid 1 coluna com rótulos de grupo).
+  ok(css.includes("@media (min-width: 901px) {\n  .settings-grid {\n    display: block;\n    columns: 2;") &&
+    css.includes("@media (min-width: 1201px) {\n  .settings-grid { columns: 3; }") &&
+    css.includes(".settings-col { display: contents; }") &&
+    css.includes(".settings-card { break-inside: avoid; margin-bottom: 20px; }"),
+    "CSS: Configurações desktop em colunas balanceadas (2/3 colunas, cards inteiros)");
+  ok((css.match(/\.settings-grid \{ grid-template-columns: 1fr; \}/g) || []).length >= 1 &&
+    css.includes(".settings-group-label {\n    display: block;"),
+    "CSS: mobile ≤900px mantém grid 1 coluna + rótulos de grupo");
+
   /* Avisos no celular (js/notify.js) + sheet do sino acima da bottom-nav */
   ok(!!d.getElementById("notifyStatusArea") && !!d.querySelector(".notify-card"),
     "card Notificações presente no HTML");
