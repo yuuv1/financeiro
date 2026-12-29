@@ -25,6 +25,27 @@
   function $(id) { return document.getElementById(id); }
   function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
 
+  /** Celular/tablet (≤900px): bottom sheet — NÃO focar campo ao abrir, senão
+      o teclado sobe de cara e cobre a folha antes de o usuário decidir o que
+      editar. Ele abre o teclado nativamente quando tocar num campo. */
+  function isMobileViewport() {
+    try {
+      return !!(window.matchMedia && window.matchMedia("(max-width: 900px)").matches);
+    } catch (e) {
+      return (window.innerWidth || 1200) <= 900;
+    }
+  }
+  /** Foco automático apenas no desktop (no mobile pula — ver acima). */
+  function focusOnOpen(id, select) {
+    setTimeout(function () {
+      if (isMobileViewport()) return;
+      var input = $(id);
+      if (!input) return;
+      input.focus();
+      if (select) input.select();
+    }, 30);
+  }
+
   function yesterdayISO() {
     var d = new Date();
     d.setDate(d.getDate() - 1);
@@ -692,10 +713,9 @@
       }
     });
 
-    setTimeout(function () {
-      var input = $("expPopName");
-      if (input) { input.focus(); input.select(); }
-    }, 30);
+    /* Celular: sem foco automático — o teclado só abre quando o usuário
+       toca num campo; desktop foca/seleciona o nome para digitar direto. */
+    focusOnOpen("expPopName", true);
   }
 
   /* ============================================================ EDITOR DE RECEITA */
@@ -825,10 +845,8 @@
         });
       }
     });
-    setTimeout(function () {
-      var input = $("revPopName");
-      if (input) { input.focus(); if (!isCreate) input.select(); }
-    }, 30);
+    /* Celular: sem foco automático (teclado só ao tocar num campo). */
+    focusOnOpen("revPopName", !isCreate);
   }
 
   /* ------------------------------------------- Modal de receitas do mês */
@@ -988,10 +1006,8 @@
       });
     }
 
-    setTimeout(function () {
-      var input = $("txExpName");
-      if (input) input.focus();
-    }, 30);
+    /* Celular: sem foco automático (teclado só ao tocar num campo). */
+    focusOnOpen("txExpName", false);
   }
 
   /* ============================================================ BUSCA GLOBAL */

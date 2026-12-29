@@ -367,6 +367,28 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const delBtn = sheet.querySelector('[id$="DeleteBtn"]');
   ok(!delBtn, "sheet de cria\u00e7\u00e3o sem bot\u00e3o excluir");
 
+  // Teclado no celular: a folha NÃO foca campo ao abrir (senão o teclado sobe
+  // de cara e cobre o sheet); desktop mantém o foco/seleção do nome.
+  await sleep(60);   // folga p/ o timer de foco (30ms) mesmo sob carga
+  ok(d.activeElement === d.getElementById("expPopName"),
+    "desktop: nome da despesa focado ao abrir (comportamento mantido)");
+  sheet.querySelector("[data-modal-close]").click();
+  await sleep(60);
+  w.__mqMobile = true;
+  w.CashFlow.modals.openExpenseEditor(null, monthKey);
+  await sleep(90);
+  ok(d.activeElement === null || d.activeElement.tagName !== "INPUT",
+    "celular: sheet abre SEM foco automático (teclado só ao tocar no campo)");
+  d.querySelector("#modalCard [data-modal-close]").click();
+  await sleep(60);
+  w.CashFlow.modals.openNewTransaction();
+  await sleep(90);
+  ok(d.activeElement === null || d.activeElement.tagName !== "INPUT",
+    "celular: Nova Transação abre SEM foco automático");
+  d.querySelector("#modalCard [data-modal-close]").click();
+  await sleep(60);
+  w.__mqMobile = false;
+
   // Trava de CSS das refs (regras essenciais do mobile)
   ok(css.includes(".ph-row--month.is-over #btnNextMonth { display: none; }"),
     "CSS: estouro esconde o \u203a do m\u00eas (ref-estourado)");
