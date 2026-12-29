@@ -205,7 +205,7 @@
     }
   }
 
-  function renderBlocksArea(month) {
+  function renderBlocksArea(month, fitDepth) {
     var area = $("blocksArea");
     var foot = $("blocksFoot");
     if (!area) return;
@@ -241,8 +241,18 @@
     });
 
     var width = Math.max(280, (area.clientWidth || 700) - 20); // desconta padding da caixa
+    /* Modo encaixe (Etapa 07): desktop ≥1081px usa a altura livre da viewport,
+       medida de .blocks-viewport após a pintura (repaint único se mudar). */
+    var fitMode = false;
+    try {
+      fitMode = !isMobileViewport() &&
+        window.matchMedia("(min-width: 1081px)").matches &&
+        document.body && document.body.getAttribute("data-tab") === "inicio";
+    } catch (e) { fitMode = false; }
+    var fitH = fitMode && area._fitH > 0 ? area._fitH : 0;
     var result = window.CashFlow.blocks.layout({
       expenses: prepared, revenue: totals.revenues, width: width, zoom: zoom,
+      height: fitH > 0 ? fitH : undefined,
       mobile: isMobileViewport()
     });
 
@@ -264,6 +274,28 @@
 
     var btnExp = $("btnAddExpenseEmpty");
     if (btnExp) btnExp.addEventListener("click", function () { modals().openExpenseEditor(null, activeKey()); });
+
+    if (fitMode) {
+      requestAnimationFrame(function () {
+        /* Mede o espaço pelo .blocks-box (altura fixa pela cadeia flex,
+           independente do conteúdo) — a viewport "estica" quando o master
+           é menor, o que causaria oscilação de medida. A folga de 4px cobre
+           o reflow transitório das fontes e garante zero rolagem. */
+        if ((fitDepth || 0) >= 2) return;
+        var box = area.querySelector(".blocks-box");
+        if (!box) return;
+        var cs = window.getComputedStyle(box);
+        var avail = box.clientHeight -
+          (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+        var target = Math.max(120, avail - 4);
+        if (avail > 0 && Math.abs(target - (area._fitH || 0)) > 1) {
+          area._fitH = target;
+          renderBlocksArea(month, (fitDepth || 0) + 1);
+        } else if (avail > 0) {
+          area._fitH = target;
+        }
+      });
+    }
 
   }
 
@@ -734,6 +766,20 @@
     }
     if (btnZoomIn) btnZoomIn.addEventListener("click", function () { applyZoom(zoom + 0.1); });
     if (btnZoomOut) btnZoomOut.addEventListener("click", function () { applyZoom(zoom - 0.1); });
+
+    // Resize: re-medida do encaixe dos blocos (debounce) quando o Início está ativo
+    if (!bind._resizeBound) {
+      bind._resizeBound = true;
+      var rsz = null;
+      window.addEventListener("resize", function () {
+        clearTimeout(rsz);
+        rsz = setTimeout(function () {
+          var a = $("blocksArea");
+          if (a) a._fitH = 0;
+          if (document.body.getAttribute("data-tab") === "inicio") render(ctx);
+        }, 200);
+      });
+    }
 
     // KPI Receita Total clicável: lista de receitas do mês
     var receitaCard = $("kpiReceitaCard");

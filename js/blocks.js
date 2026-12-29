@@ -31,6 +31,8 @@
   var MIN_COL_TARGET = 60;     // alvo mínimo de largura de coluna (px, escala 1.0)
   var MIN_COL_RATIO = 0.14;    // idem como fração da região dos blocos
   var BLOCK_MIN_H = 28;        // altura mínima útil por bloco (piso flexível)
+  var BLOCK_MIN_W = 56;        // largura mínima por bloco (desktop): nome legível
+  var HEIGHT_FIT_MAX = 620;    // teto da altura no modo encaixe na viewport
   var HEIGHT_RATIO = 2.35;     // altura do mosaico = largura / 2.35 (desktop amplo)
   var HEIGHT_MIN = 240;
   var HEIGHT_MAX = 430;
@@ -272,7 +274,13 @@
     var isOverflow = totalExp > revenue && totalExp > 0;
 
     var W = Math.max(280, opts.width || 680);
-    var masterH = Math.round(clamp(W / HEIGHT_RATIO, HEIGHT_MIN, HEIGHT_MAX) * zoom);
+    /* Altura: modo encaixe (opts.height = espaço medido da viewport, Etapa 07)
+       ou proporcional à largura (comportamento original). */
+    var fitH = Math.round(Math.max(0, opts.height || 0));
+    var masterH = fitH > 0
+      ? Math.round(clamp(fitH, 120, HEIGHT_FIT_MAX) * zoom)
+      : Math.round(clamp(W / HEIGHT_RATIO, HEIGHT_MIN, HEIGHT_MAX) * zoom);
+    var masterW = W;
 
     // Geometria horizontal: região dos blocos + zona livre (normal) ou zona de
     // estouro (direita do limite tracejado de 100%).
@@ -300,33 +308,43 @@
 
     var cols = buildColumns(items, usedW, totalExp, masterH);
     var rects = {};
+    var xEnd = 0;
     if (cols.length) {
       var gapsW = (cols.length - 1) * GAP;
       var netW = Math.max(1, usedW - gapsW);
-      var gapsMax = 0;
-      cols.forEach(function (col) {
-        if ((col.items.length - 1) * GAP > gapsMax) gapsMax = (col.items.length - 1) * GAP;
-      });
-      var netH = Math.max(1, masterH - gapsMax);
-      // Alturas proporcionais por coluna (a maior coluna usa a altura total).
+      /* Pisos por bloco: nenhum fica menor que BLOCK_MIN_W × BLOCK_MIN_H —
+         nome/valor sempre legíveis (colunas largas empurram a zona livre e,
+         se necessário, o master cresce e a viewport rola). */
       var x = 0;
+      var yMax = 0;
       cols.forEach(function (col) {
-        var w = (col.total / totalExp) * netW;
+        var w = Math.max(BLOCK_MIN_W, (col.total / totalExp) * netW);
         var gapsH = (col.items.length - 1) * GAP;
-        var colNetH = Math.max(1, masterH - gapsH);
+        var colNetH = Math.max(BLOCK_MIN_H, masterH - gapsH);
         var y = 0;
         col.items.forEach(function (item) {
-          var h = (item.amount / col.total) * colNetH;
+          var h = Math.max(BLOCK_MIN_H, (item.amount / col.total) * colNetH);
           rects[item.id] = { x: x, y: y, w: w, h: h };
           y += h + GAP;
         });
+        yMax = Math.max(yMax, y - GAP);
         x += w + GAP;
       });
+      if (yMax > masterH) masterH = yMax;      // master cresce p/ não cortar bloco
+      xEnd = Math.max(0, x - GAP);
+      if (xEnd > masterW) masterW = xEnd;      // rolagem horizontal se precisar
     }
 
     var freeRect = null;
     if (!isOverflow && freeW > GAP + 4) {
-      freeRect = { x: usedW + 2, y: 0, w: freeW - 2, h: masterH }; // 2px de folga dos blocos
+      var fx = usedW + 2;
+      var fw2 = freeW - 2; // 2px de folga dos blocos
+      if (xEnd > usedW) {                      // colunas alargadas invadem a zona livre
+        fx = xEnd + 2;
+        fw2 = W - fx;
+        if (fw2 < 40) { fw2 = 0; }
+      }
+      if (fw2 > 0) freeRect = { x: fx, y: 0, w: fw2, h: masterH };
     }
     var overflowRect = isOverflow && zoneW > 0
       ? { x: capacityX, y: 0, w: zoneW, h: masterH }
@@ -341,7 +359,7 @@
       isOverflow: isOverflow,
       overflowAmount: isOverflow ? totalExp - revenue : 0,
       pctUsed: revenue > 0 ? (totalExp / revenue) * 100 : (totalExp > 0 ? 100 : 0),
-      masterWidth: W,
+      masterWidth: masterW,
       masterHeight: masterH,
       capacityX: capacityX,
       usedWidth: usedW,
@@ -503,8 +521,20 @@
         "px;width:" + Math.max(4, Math.round(r.w)) + "px;height:" +
         Math.max(8, Math.round(r.h)) + "px;background:" + bg + ';">';
 
-      html += '<span class="block__name">' + esc(item.name) + "</span>";
-      html += '<span class="block__value">' + esc(moneyShort(item.amount)) + "</span>";
+      /* Fonte ajustada à largura útil do bloco (como no mobile): nome e valor
+         nunca cortados mesmo em blocos pequenos. */
+      var availW = Math.max(12, r.w - 18);
+      var valText = moneyShort(item.amount);
+      var valFs = 13.5, nameFs = 11;
+      if (tier === " block--sm") { valFs = 11.5; nameFs = 9.5; }
+      else if (tier === " block--xs") { valFs = 10.5; nameFs = 8.5; }
+      else if (tier === " block--xxs") { valFs = 9; nameFs = 8.5; }
+      var valFit = availW / Math.max(1, valText.length * 0.62);
+      if (valFit < valFs) valFs = Math.max(8, valFit);
+      var nameFit = availW / Math.max(1, String(item.name).length * 0.56);
+      if (nameFit < nameFs) nameFs = Math.max(8, nameFit);
+      html += '<span class="block__name" style="font-size:' + nameFs.toFixed(1) + 'px">' + esc(item.name) + "</span>";
+      html += '<span class="block__value" style="font-size:' + valFs.toFixed(1) + 'px">' + esc(valText) + "</span>";
       html += '<span class="block__pct">' + pct + "</span>";
       html += "</button>";
     });

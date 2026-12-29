@@ -502,12 +502,13 @@
           '<div><h2 class="modal-card__title">' + S.escapeHtml(opts.title || "Aplicar alteração:") + "</h2>" +
           (opts.body ? '<p class="modal-card__sub">' + opts.body + "</p>" : "") +
         "</div>" +
-        '<button class="row-icon-btn" id="scopeCloseBtn" aria-label="Fechar" style="position:absolute;top:14px;right:14px;">' + ICON_X + "</button>" +
-        '<div class="scope-options" id="scopeOptions" style="margin-top:16px;">' + optionsHtml + "</div>" +
-        '<div class="modal-card__actions">' +
-          '<button class="btn btn-secondary" id="scopeCancelBtn">Cancelar</button>' +
-          '<button class="btn btn-primary" id="scopeConfirmBtn">' + S.escapeHtml(opts.confirmText || "Aplicar alteração") + "</button>" +
-        "</div>";
+        '<button class="row-icon-btn" id="scopeCloseBtn" aria-label="Fechar">' + ICON_X + "</button>" +
+      "</div>" +
+      '<div class="scope-options" id="scopeOptions">' + optionsHtml + "</div>" +
+      '<div class="modal-card__actions">' +
+        '<button class="btn btn-secondary" id="scopeCancelBtn">Cancelar</button>' +
+        '<button class="btn btn-primary" id="scopeConfirmBtn">' + S.escapeHtml(opts.confirmText || "Aplicar alteração") + "</button>" +
+      "</div>";
       ctx.openModal(html, {
         onClose: function () { if (!settled) { settled = true; resolve(null); } }
       });
@@ -718,7 +719,7 @@
         "</div>" +
         '<div class="modal-card__actions modal-card__actions--spread">' +
           (opts.showDelete && rev
-            ? '<button class="btn btn-danger-outline btn-sm" type="button" id="' + prefix + 'DeleteBtn">' + ICON_TRASH + " Excluir Receita</button>"
+            ? '<button class="btn btn-danger-outline btn-sm" type="button" id="' + prefix + 'DeleteBtn">' + ICON_TRASH + '<span class="hide-mobile"> Excluir Receita</span></button>'
             : "<span></span>") +
           '<span class="modal-actions-right">' +
             '<button class="btn btn-secondary" type="button" data-modal-close>Cancelar</button>' +
