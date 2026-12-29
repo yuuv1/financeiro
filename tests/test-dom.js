@@ -212,7 +212,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(banner.hidden || /hide-mobile/.test(banner.innerHTML),
     "banner de estouro tem variantes por viewport");
 
-  // Layout/render mobile puro (blocks.js)
+  // Layout/render mobile puro (blocks.js) — e stylesheet carregado para as
+  // travas de CSS (refs + regras novas) usadas em toda a suíte
+  const fs = require("fs");
+  const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
   const exps = [
     { id: "m", name: "Moradia", amount: 2400, color: "#2563EB", categoryId: "c1", categoryName: "Moradia" },
     { id: "i", name: "Invest.", amount: 1500, color: "#06B6D4", categoryId: "c2", categoryName: "Invest." },
@@ -226,7 +229,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const resN = B.layout({ expenses: exps, revenue: 6000, width: 340, zoom: 1, mobile: true });
   ok(resN.mobile === true && !!resN.freeRect, "layout mobile: zona livre presente sem estouro");
   const htmlN = B.renderHTML(Object.assign({ result: resN }, fmt));
-  ok(htmlN.includes("SALDO LIVRE: R$ 1300"), "render mobile: faixa SALDO LIVRE com moeda curta");
+  ok(htmlN.includes("SALDO LIVRE") && htmlN.includes("R$ 1300") && htmlN.includes("free-block-h__amount"),
+    "render mobile: faixa SALDO LIVRE com moeda curta (destaque 2 linhas)");
   ok(htmlN.includes("block__cat-dot"), "render mobile: dot de categoria presente (CSS oculta fora do estouro)");
 
   const resO = B.layout({ expenses: exps, revenue: 3000, width: 340, zoom: 1, mobile: true });
@@ -234,10 +238,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const htmlO = B.renderHTML(Object.assign({ result: resO }, fmt));
   ok(htmlO.includes("LIMITE 100% DA RECEITA") && !/LIMITE 100% DA RECEITA \(/.test(htmlO),
     "render mobile: LIMITE sem valor entre par\u00eanteses (ref)");
-  ok(htmlO.includes("ESTOURO: +R$ 1700 (+57%)"), "render mobile: faixa ESTOURO com moeda curta");
+  ok(htmlO.includes("ESTOURO") && htmlO.includes("+R$ 1700") && htmlO.includes("(+57%)"),
+    "render mobile: faixa ESTOURO com moeda curta (destaque 2 linhas)");
   ok(/class="block block--over"/.test(htmlO), "render mobile: blocos block--over no estouro");
   const bgs = Array.from(htmlO.matchAll(/background:(rgb\([^)]+\))/g)).map((x) => x[1]);
   ok(bgs.length >= 3 && new Set(bgs).size >= 2, "render mobile: rampa de vermelhos (cores distintas)");
+
+  // Mobile com caixas maiores (estilo desktop) e faixa de saldo em destaque:
+  // sem zoom +/− no celular, até 3 colunas, blocos altos e fonte ∝ área.
+  ok(resN.freeRect.h >= 110, "layout mobile: faixa do saldo livre alta (destaque)");
+  ok(resN.cols.length <= 3, "layout mobile: no máximo 3 colunas (caixas mais largas)");
+  const hsMobile = Object.values(resN.rects).map((r2) => r2.h);
+  ok(Math.min.apply(null, hsMobile) >= 90, "layout mobile: blocos altos (≥ 90px)");
+  const fsMobile = Array.from(htmlN.matchAll(/--block-fs:([0-9.]+)px/g)).map((m) => parseFloat(m[1]));
+  ok(fsMobile.length === 3 && Math.min.apply(null, fsMobile) >= 13,
+    "render mobile: fonte do valor grande e ∝ área (≥ 13px)");
+  ok(/class="block__name" style="font-size:[0-9.]+px"/.test(htmlN),
+    "render mobile: nome com fonte ∝ área (inline)");
+  ok(css.includes(".zoom-group { display: none !important; }"),
+    "CSS: zoom +/− oculto no celular (não flutua sobre a faixa)");
+  ok(css.includes(".free-block-h__amount {\n    font-size: 26px;"),
+    "CSS: valor do saldo livre em destaque (26px) no celular");
 
   // Layout/render desktop puro (blocks.js) — piso da zona livre (sobra):
   // com ~98% alocado a caixa "SALDO LIVRE / DISPONÍVEL" mantém largura mínima
@@ -347,8 +368,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(!delBtn, "sheet de cria\u00e7\u00e3o sem bot\u00e3o excluir");
 
   // Trava de CSS das refs (regras essenciais do mobile)
-  const fs = require("fs");
-  const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
   ok(css.includes(".ph-row--month.is-over #btnNextMonth { display: none; }"),
     "CSS: estouro esconde o \u203a do m\u00eas (ref-estourado)");
   ok(css.includes(".month-status-pill--over {\n    background: #d63230; color: #fff; font-weight: 700;"),
