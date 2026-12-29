@@ -208,19 +208,24 @@
     var data = categoryData(activeKey());
     var hide = hidden();
 
-    // Legenda HTML (ordenada do maior para o menor)
+    // Legenda HTML (ordenada do maior para o menor) — % sempre visível:
+    // no celular é ela que permite entender as divisões do donut.
     if (!data.categories.length) {
       legend.innerHTML = '<p class="report-empty-text">Sem despesas neste mês para categorizar.</p>';
     } else {
       legend.innerHTML = data.categories.map(function (c) {
-        return '<div class="report-legend-row">' +
+        return '<div class="report-legend-row" title="' + S.escapeHtml(c.name) + '">' +
           '<span class="dot" style="background:' + S.escapeHtml(c.color) + '"></span>' +
           '<span class="report-legend-name">' + S.escapeHtml(c.name) + "</span>" +
           '<span class="report-legend-value">' + moneyDual(c.amount) +
-          ' <em class="hide-mobile">(' + S.fmtPercent(c.pct) + ")</em></span>" +
+          ' <em class="report-legend-pct">(' + S.fmtPercent(c.pct) + ")</em></span>" +
           "</div>";
       }).join("");
     }
+
+    // Painel escondido (render geral de todas as abas): sem layout ainda —
+    // pular o canvas; o switchTab para "relatorios" repinta com medida real.
+    if (wrap.clientWidth < 50) { donutSegs = []; return; }
 
     var size = Math.max(180, Math.min(260, wrap.clientWidth || 240));
     var dpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) || 1);
@@ -321,25 +326,31 @@
     return 10 * pow;
   }
 
-  function fmtAxis(v, hide) {
+  function fmtAxis(v, hide, narrow) {
     if (hide) return "••••";
-    if (v === 0) return "R$ 0";
+    if (v === 0) return narrow ? "0" : "R$ 0";
     if (v >= 1000) {
       var k = v / 1000;
-      return "R$ " + (Math.round(k * 10) / 10).toLocaleString("pt-BR") + "k";
+      var t = (Math.round(k * 10) / 10).toLocaleString("pt-BR") + "k";
+      return narrow ? t : "R$ " + t;
     }
-    return "R$ " + Math.round(v);
+    return narrow ? String(Math.round(v)) : "R$ " + Math.round(v);
   }
 
   function renderBars() {
     var canvas = $("reportBars");
     var wrap = $("reportBarsWrap");
     if (!canvas || !wrap) return;
+    /* Painel escondido (render geral de todas as abas): clientWidth = 0 —
+       desenhar com fallback fixo deixava o canvas 520px espremido pelo
+       max-width e 30px mais alto que a caixa no mobile. Pula; o switchTab
+       para "relatorios" repinta com a medida real. */
+    if (wrap.clientWidth < 50) { barsGeom = null; return; }
     var months = last6Months();
     var hide = hidden();
 
-    var W = Math.max(320, wrap.clientWidth || 520);
-    var H = Math.max(220, Math.min(300, wrap.clientHeight || 260));
+    var W = Math.max(280, Math.min(wrap.clientWidth || 520, 720));
+    var H = Math.max(170, Math.min(300, wrap.clientHeight || 260));
     var dpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) || 1);
     canvas.width = W * dpr;
     canvas.height = H * dpr;
@@ -351,7 +362,8 @@
     g.scale(dpr, dpr);
     g.clearRect(0, 0, W, H);
 
-    var padL = 58, padR = 14, padT = 16, padB = 34;
+    var narrow = W < 480;
+    var padL = narrow ? 46 : 58, padR = 14, padT = 16, padB = 34;
     var plotW = W - padL - padR, plotH = H - padT - padB;
 
     var maxVal = 0;
@@ -361,7 +373,7 @@
     var step = niceStep(maxVal);
     var top = Math.max(step, Math.ceil(maxVal / step) * step);
 
-    // Grade + rótulos do eixo Y
+    // Grade + rótulos do eixo Y (estreito: sem "R$" — cabe sem cortar)
     g.font = "400 10.5px Inter, sans-serif";
     g.textAlign = "right";
     g.textBaseline = "middle";
@@ -374,12 +386,12 @@
       g.lineTo(W - padR, y);
       g.stroke();
       g.fillStyle = cssVar("--icon-muted", "#9AA5B1");
-      g.fillText(fmtAxis(v, hide), padL - 8, y);
+      g.fillText(fmtAxis(v, hide, narrow), padL - 8, y);
     }
 
     // Barras agrupadas
     var groupW = plotW / months.length;
-    var barW = Math.min(30, groupW * 0.28);
+    var barW = Math.min(30, Math.max(9, groupW * 0.28));
     var groups = [];
     months.forEach(function (m, i) {
       var gx = padL + groupW * i + groupW / 2;
