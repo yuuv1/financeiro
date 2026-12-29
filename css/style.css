@@ -1624,6 +1624,7 @@ button.fluxo-select-box:hover { background: var(--bg-subtle); }
 .report-legend-name { color: var(--text-secondary); font-weight: 500; }
 .report-legend-value { margin-left: auto; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
 .report-legend-value em { font-style: normal; color: var(--text-muted); font-weight: 500; }
+.report-legend-pct { font-style: normal; color: var(--text-muted); font-weight: 500; }
 .report-empty-text { font-size: 12.5px; color: var(--text-muted); }
 
 .report-bars-legend { display: flex; gap: 12px; align-items: center; padding-top: 3px; }
@@ -1977,11 +1978,21 @@ body { min-height: 100vh; min-height: 100dvh; }
   .kpi-grid--fluxo { grid-template-columns: 1fr 1fr; }
   .report-donut-area { flex-direction: column; align-items: stretch; }
   .report-donut-wrap { margin: 0 auto; }
+  /* Divisões do donut: 1 categoria por linha, inteira — sem truncar em
+     grid de 2 colunas; % sempre visível p/ entender as fatias */
   .report-legend {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px;
+    display: grid; grid-template-columns: 1fr; gap: 6px;
     width: 100%; min-width: 0;
   }
-  .report-bars-wrap { height: 240px; }
+  .report-legend-row {
+    min-height: 36px; font-size: 13.5px;
+    padding: 0 2px; border-bottom: 1px solid var(--bg-chip);
+  }
+  .report-legend-row:last-child { border-bottom: 0; }
+  .report-legend-name { font-size: 13.5px; }
+  .report-legend-value { font-size: 13.5px; display: inline-flex; align-items: baseline; gap: 5px; flex-wrap: wrap; justify-content: flex-end; text-align: right; }
+  .report-legend-value em { white-space: nowrap; }
+  .report-bars-wrap { height: 210px; }
   .export-card { flex-direction: column; align-items: stretch; gap: 12px; }
   .export-card__controls { gap: 12px; }
   .export-card__actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 10px; }
@@ -2666,13 +2677,16 @@ body { min-height: 100vh; min-height: 100dvh; }
   .chart-card .card-title { font-size: 15px; }
   .report-bars-legend__item { font-size: 11.5px; }
   .report-donut-area { margin-top: 10px; gap: 14px; }
-  .report-legend { gap: 10px 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Divisões do donut no mobile: uma categoria por linha (sem grid 2 colunas
+     truncando nome/valor) — % visível p/ entender cada fatia */
+  .report-legend { gap: 6px; grid-template-columns: 1fr; }
   .report-legend-row { min-width: 0; }
   .report-legend-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .report-legend-row { font-size: 13px; gap: 8px; }
+  .report-legend-row { font-size: 13.5px; gap: 8px; }
   .report-legend-name { font-size: 13.5px; }
   .report-legend-value { font-size: 13.5px; }
-  .report-bars-wrap { height: 190px; margin-top: 8px; }
+  .report-legend-value em { font-size: 12px; }
+  .report-bars-wrap { height: 210px; margin-top: 8px; }
 
   /* Exportação */
   .export-card {

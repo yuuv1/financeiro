@@ -243,6 +243,13 @@
       panel.classList.toggle("is-active", isActive);
       panel.hidden = !isActive;
     });
+    /* Gráficos canvas precisam de layout real: os relatórios são renderizados
+       com o painel escondido (clientWidth 0 → fallback), então repintamos ao
+       ENTRAR na aba — canvas do tamanho certo, sem espremer nem estourar. */
+    if (name === "relatorios" && window.CashFlow.uiReports &&
+        window.CashFlow.uiReports.render) {
+      window.CashFlow.uiReports.render(ctx);
+    }
     try { window.history.replaceState(null, "", "#" + name); } catch (e) { /* file:// */ }
     window.scrollTo(0, 0);
   }

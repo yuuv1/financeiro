@@ -20,7 +20,7 @@ vc.on("jsdomError", (e) => {
 
 const htmlPath = pathToFileURL(path.join(__dirname, "..", "index.html")).href;
 
-function boot() {
+function boot(seedDoc) {
   return JSDOM.fromURL(htmlPath, {
     resources: "usable",
     runScripts: "dangerously",
@@ -36,7 +36,9 @@ function boot() {
       window.__mqMobile = false;
       window.__sysDark = false;
       // file:// em jsdom tem localStorage de origem opaca (lança) → shim RAM
-      const mem = {};
+      const mem = seedDoc
+        ? { "cashflow:data:v1": JSON.stringify(seedDoc) }
+        : {};
       const shim = {
         getItem: (k) => (k in mem ? mem[k] : null),
         setItem: (k, v) => { mem[k] = String(v); },
@@ -434,6 +436,74 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(swSrc.includes("./js/notify.js") && swSrc.includes("notificationclick") &&
     swSrc.includes("periodicsync") && swSrc.includes("NOTIFY_SNAPSHOT"),
     "SW: notify.js no shell + notificationclick/periodicsync/snapshot");
+
+  /* Aba Relatórios no celular: canvas do tamanho real (sem canvas de fallback
+     520px espremido) + legenda do donut com 1 categoria por linha e % visível */
+  const css900 = css; // stylesheet já carregado acima
+  ok(css900.includes(".report-legend { gap: 6px; grid-template-columns: 1fr; }"),
+    "CSS: legenda do donut em 1 coluna no mobile (divisões bem distribuídas)");
+  ok(css900.includes(".report-bars-wrap { height: 210px; margin-top: 8px; }") &&
+    css900.includes(".report-legend-pct"),
+    "CSS: bars-wrap 210px + classe da % da legenda presente");
+  ok(css900.includes(".report-legend-row {\n    min-height: 36px;"),
+    "CSS: linhas da legenda com altura de toque confortável");
+
+  const seed = {
+    schemaVersion: 1,
+    settings: { privacyHidden: false, autoCloseMonth: false, initialSavedBalance: 0,
+      lastClosedMonth: null, activeMonth: "2026-12", theme: "dark" },
+    categories: [
+      { id: "catA", name: "cartão", color: "#EC4899" },
+      { id: "catB", name: "contas", color: "#8B5CF6" },
+      { id: "catC", name: "lazer", color: "#F59E0B" }
+    ],
+    recurringRevenues: [], recurringExpenses: [], installmentPlans: [],
+    months: {
+      "2026-12": {
+        key: "2026-12", status: "open",
+        revenues: [{ id: "r1", name: "Salário", amount: 3200, day: 5, dueDate: "2026-12-05", status: "paid" }],
+        expenses: [
+          { id: "e1", name: "crédito", amount: 1747.95, categoryId: "catA", dueDate: "2026-12-19", status: "paid", paymentDate: "2026-12-19", notes: "" },
+          { id: "e2", name: "aluguel", amount: 900, categoryId: "catB", dueDate: "2026-12-06", status: "paid", paymentDate: "2026-12-06", notes: "" },
+          { id: "e3", name: "academia", amount: 140, categoryId: "catC", dueDate: "2026-12-22", status: "pending", notes: "" }
+        ]
+      }
+    }
+  };
+  const dom2 = await boot(seed);
+  const w2 = dom2.window, d2 = w2.document;
+  await sleep(400);
+
+  // Entrar na aba Relatórios repinta os gráficos (hook do switchTab)
+  let hookCalls = 0;
+  const origRender = w2.CashFlow.uiReports.render;
+  w2.CashFlow.uiReports.render = function (c) { hookCalls++; return origRender.call(this, c); };
+  const navRel = Array.from(d2.querySelectorAll(".bottom-nav__item"))
+    .find((b) => b.getAttribute("data-tab") === "relatorios");
+  navRel.click();
+  await sleep(120);
+  ok(d2.body.getAttribute("data-tab") === "relatorios", "relatórios: aba ativada");
+  ok(hookCalls >= 1, "switchTab repinta os relatórios ao entrar na aba");
+  w2.CashFlow.uiReports.render = origRender;
+
+  // Canvas sem fallback espremido: jsdom não tem layout (clientWidth 0) →
+  // renderBars/renderDonut pulam em vez de pintar com W=520/H=220
+  const barsCanvas = d2.getElementById("reportBars");
+  const donutCanvas = d2.getElementById("reportDonut");
+  ok(barsCanvas.width === 300 && donutCanvas.width === 300,
+    "relatórios: sem canvas com fallback fixo quando não há layout (espremido)");
+
+  // Legenda do donut: 1 categoria por linha, % sempre visível (sem hide-mobile)
+  const rows = d2.querySelectorAll("#reportDonutLegend .report-legend-row");
+  ok(rows.length === 3, "legenda: 3 categorias do mês em linhas");
+  const allPct = Array.from(rows).every((r) => r.querySelector(".report-legend-pct"));
+  const noHide = Array.from(rows).every((r) => !r.querySelector("em.hide-mobile"));
+  ok(allPct && noHide, "legenda: % visível no celular em todas as linhas");
+  ok(Array.from(rows).every((r) => r.querySelector(".report-legend-name") &&
+    r.querySelector(".report-legend-value")),
+    "legenda: nome + valor em cada linha (divisões legíveis)");
+
+  dom2.window.close();
 
   console.log("\n" + passed + " ok, " + failed + " falhas");
   dom.window.close();
