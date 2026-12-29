@@ -257,6 +257,51 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const resNarrow = B.layout({ expenses: expsFull, revenue: 2000, width: 280, zoom: 1 });
   ok(resNarrow.freeRect.w >= 86, "layout desktop: piso da sobra cede em caixa estreita (variante curta legível)");
 
+  // Mosaico preenche até a borda (sem vão no pé) + piso por bloco com
+  // redistribuição — cenário do print: receita 3200, 3 despesas (crédito
+  // 1747,95 / PAI 600 / academia 140), caixa encaixe 506px, zoom 0.9.
+  const exps3 = [
+    { id: "c", name: "crédito", amount: 1747.95, color: "#F59E0B", categoryId: "c1", categoryName: "cartão" },
+    { id: "p", name: "PAI/INTERNET", amount: 600, color: "#EC4899", categoryId: "c2", categoryName: "contas" },
+    { id: "a", name: "academia", amount: 140, color: "#2563EB", categoryId: "c3", categoryName: "lazer" }
+  ];
+  function bottomOf(res) {
+    let b = 0;
+    Object.values(res.rects).forEach((r2) => { b = Math.max(b, r2.y + r2.h); });
+    return b;
+  }
+  const resFit = B.layout({ expenses: exps3, revenue: 3200, width: 766, height: 506, zoom: 0.9 });
+  ok(Math.abs(bottomOf(resFit) - resFit.masterHeight) < 1.5,
+    "layout encaixe: coluna preenche a caixa até a borda (zoom 0.9, sem vão)");
+  ok(Math.abs(resFit.masterHeight - 506) < 1.5,
+    "layout encaixe: zoom não encolhe a caixa (modo encaixe escala tipografia)");
+  const acad = resFit.rects.a, cred = resFit.rects.c, pai = resFit.rects.p;
+  ok(acad.h >= 37, "layout: bloco de valor baixo respeita altura mínima (piso × zoom)");
+  ok(Math.abs(cred.h / pai.h - 1747.95 / 600) < 0.02,
+    "layout: proporcionalidade exata entre os blocos acima do piso");
+  const resFit1 = B.layout({ expenses: exps3, revenue: 3200, width: 766, height: 506, zoom: 1 });
+  ok(Math.abs(bottomOf(resFit1) - resFit1.masterHeight) < 1.5 && resFit1.rects.a.h >= 41,
+    "layout encaixe zoom 1: preenche até a borda com piso de 42px");
+  const resTiny = B.layout({
+    expenses: exps3.concat([{ id: "t", name: "chiclete", amount: 5, color: "#64748B", categoryId: "c3", categoryName: "lazer" }]),
+    revenue: 3200, width: 766, height: 506, zoom: 1
+  });
+  ok(resTiny.rects.t.h >= 41 && Math.abs(bottomOf(resTiny) - resTiny.masterHeight) < 1.5,
+    "layout: valor muito baixo (R$ 5) ganha bloco do piso e o mosaico segue fechando");
+  const resNoFit = B.layout({ expenses: exps3, revenue: 3200, width: 700, zoom: 0.9 });
+  ok(Math.abs(resNoFit.masterHeight - Math.round((700 / 2.35) * 0.9)) <= 1,
+    "layout fora do encaixe: zoom continua escalando a altura (comportamento original)");
+
+  // Fonte ∝ tamanho do bloco: maior bloco com fonte grande, menor com piso
+  const htmlFit = B.renderHTML(Object.assign({ result: resFit1 }, fmt));
+  const valFsAll = Array.from(htmlFit.matchAll(/class="block__value" style="font-size:([0-9.]+)px"/g))
+    .map((m) => parseFloat(m[1]));
+  ok(valFsAll.length === 3 && Math.max.apply(null, valFsAll) >= 24,
+    "render: fonte do valor cresce no bloco grande (≥ 24px no crédito)");
+  ok(Math.min.apply(null, valFsAll) <= 10.5,
+    "render: fonte do valor encolhe no bloco pequeno (proporcional)");
+  ok(!/class="block__pct">/.test(htmlFit), "render: % sempre com font-size inline (sem CSS fixo)");
+
   // Navegação: trocar aba atualiza body[data-tab] e o painel
   const navFluxo = Array.from(d.querySelectorAll(".bottom-nav__item"))
     .find((b) => b.getAttribute("data-tab") === "fluxo");
