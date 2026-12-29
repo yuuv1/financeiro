@@ -414,6 +414,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     css.includes(".settings-group-label {\n    display: block;"),
     "CSS: mobile ≤900px mantém grid 1 coluna + rótulos de grupo");
 
+  // Mosaico (Início): sempre re-medido — largura falsa/obsoleta deixava vão
+  // morto à direita dos blocos (relato do usuário em 2026-12-29).
+  const dashSrc = fs.readFileSync(path.join(__dirname, "..", "js", "ui-dashboard.js"), "utf8");
+  ok(dashSrc.includes("if (!area.clientWidth) return;") &&
+    dashSrc.includes("area._renderW = area.clientWidth;") &&
+    dashSrc.includes("wDrift") &&
+    dashSrc.includes("new ResizeObserver") &&
+    dashSrc.includes("ro.observe(roTarget)"),
+    "Mosaico: render só com contêiner visível + re-medida por drift de largura e ResizeObserver");
+  const appSrc = fs.readFileSync(path.join(__dirname, "..", "js", "app.js"), "utf8");
+  ok(appSrc.includes("name === \"inicio\" && window.CashFlow.uiDashboard") &&
+    appSrc.includes("window.CashFlow.uiDashboard.render(ctx);"),
+    "Mosaico: entrar na aba Início repinta com layout real (padrão dos relatórios)");
+
+
+
   /* Avisos no celular (js/notify.js) + sheet do sino acima da bottom-nav */
   ok(!!d.getElementById("notifyStatusArea") && !!d.querySelector(".notify-card"),
     "card Notificações presente no HTML");
@@ -485,6 +501,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // SW: clicável + lembrete com app fechado + notify.js no cache shell
   const swSrc = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
+  ok(swSrc.includes("cashflow-v10"),
+    "SW: cache v10 (mosaico re-medido)");
+
   ok(swSrc.includes("./js/notify.js") && swSrc.includes("notificationclick") &&
     swSrc.includes("periodicsync") && swSrc.includes("NOTIFY_SNAPSHOT"),
     "SW: notify.js no shell + notificationclick/periodicsync/snapshot");

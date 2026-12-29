@@ -250,6 +250,13 @@
         window.CashFlow.uiReports.render) {
       window.CashFlow.uiReports.render(ctx);
     }
+    /* Mesmo princípio no Início: o mosaico é desenhado com a largura medida
+       do painel — re-pintar ao entrar garante largura nova (janela mudou de
+       tamanho enquanto o Início estava escondido) e mata o vão à direita. */
+    if (name === "inicio" && window.CashFlow.uiDashboard &&
+        window.CashFlow.uiDashboard.render) {
+      window.CashFlow.uiDashboard.render(ctx);
+    }
     try { window.history.replaceState(null, "", "#" + name); } catch (e) { /* file:// */ }
     window.scrollTo(0, 0);
   }

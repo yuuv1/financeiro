@@ -209,7 +209,11 @@
     var area = $("blocksArea");
     var foot = $("blocksFoot");
     if (!area) return;
+    /* Painel não visível (aba trocada/montagem): clientWidth viria 0 e o
+       mosaico nasceria com largura falsa — pinta quando o Início abrir. */
+    if (!area.clientWidth) return;
     var totals = S.monthTotals(month);
+
 
     if (!month.revenues.length && !month.expenses.length) {
       area.innerHTML =
@@ -241,6 +245,12 @@
     });
 
     var width = Math.max(280, (area.clientWidth || 700) - 20); // desconta padding da caixa
+    /* Lembra a largura usada NESTE render — o rAF de encaixe compara com a
+       atual e re-renderiza se o contêiner mudou de largura sem mudar de
+       altura (o caminho antigo só re-renderizava por diferença de altura,
+       o que deixava mosaico estreito com vão à direita). */
+    area._renderW = area.clientWidth;
+
     /* Modo encaixe (Etapa 07): desktop ≥1081px usa a altura livre da viewport,
        medida de .blocks-viewport após a pintura (repaint único se mudar). */
     var fitMode = false;
@@ -288,8 +298,11 @@
         var avail = box.clientHeight -
           (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
         var target = Math.max(120, avail - 4);
+        var wDrift = Math.abs(area.clientWidth - (area._renderW || area.clientWidth)) > 2;
         if (avail > 0 && Math.abs(target - (area._fitH || 0)) > 1) {
           area._fitH = target;
+          renderBlocksArea(month, (fitDepth || 0) + 1);
+        } else if (avail > 0 && wDrift) {
           renderBlocksArea(month, (fitDepth || 0) + 1);
         } else if (avail > 0) {
           area._fitH = target;
@@ -779,6 +792,32 @@
           if (document.body.getAttribute("data-tab") === "inicio") render(ctx);
         }, 200);
       });
+
+      /* Observador do contêiner do mosaico: cobre mudanças de tamanho que NÃO
+         disparam resize da janela (fontes carregando, tabela da sidebar
+         preenchendo, barra de rolagem aparecendo, zoom, devtools) — qualquer
+         variação relevante re-renderiza com a largura nova, então o mosaico
+         sempre preenche a caixa inteira (sem vão morto à direita). */
+      if (typeof ResizeObserver !== "undefined") {
+        var roTimer = null;
+        var roLast = { w: 0, h: 0 };
+        var ro = new ResizeObserver(function (entries) {
+          var e = entries && entries[0];
+          if (!e) return;
+          var w = Math.round(e.contentRect.width);
+          var h = Math.round(e.contentRect.height);
+          if (Math.abs(w - roLast.w) <= 2 && Math.abs(h - roLast.h) <= 6) return;
+          roLast = { w: w, h: h };
+          clearTimeout(roTimer);
+          roTimer = setTimeout(function () {
+            if (document.body.getAttribute("data-tab") === "inicio") {
+              renderBlocksArea(activeMonth());
+            }
+          }, 120);
+        });
+        var roTarget = $("blocksArea");
+        if (roTarget) ro.observe(roTarget);
+      }
     }
 
     // KPI Receita Total clicável: lista de receitas do mês
