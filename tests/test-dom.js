@@ -500,6 +500,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(unpaid.length === 2 && unpaid[0].id === "a3" && unpaid[1].id === "a1",
     "ical: contas não pagas de todos os meses, ordenadas por vencimento");
 
+  // Filtro de período (inclusive) — exportar só alguns meses
+  const ranged = ical.collectUnpaid({
+    months: {
+      "2026-11": { expenses: [ { id: "a3", name: "atrasada, velha", amount: 50, categoryId: null, dueDate: "2026-11-30", status: "pending" } ] },
+      "2026-12": { expenses: [ { id: "a1", name: "aluguel", amount: 900, categoryId: null, dueDate: "2026-12-19", status: "pending" } ] },
+      "2027-01": { expenses: [ { id: "a4", name: "jan", amount: 300, categoryId: null, dueDate: "2027-01-10", status: "pending" } ] },
+      "2027-02": { expenses: [ { id: "a5", name: "fev", amount: 400, categoryId: null, dueDate: "2027-02-10", status: "pending" } ] }
+    }
+  }, { fromKey: "2026-12", toKey: "2027-01" });
+  ok(ranged.length === 2 && ranged[0].id === "a1" && ranged[1].id === "a4",
+    "ical: filtro De/Até por mês (inclusivo) para exportar só o período");
+  const monthKeys = ical.monthsWithUnpaid({
+    months: {
+      "2026-11": { expenses: [ { id: "a3", name: "x", amount: 50, dueDate: "2026-11-30", status: "pending" } ] },
+      "2026-12": { expenses: [ { id: "a2", name: "pago", amount: 100, dueDate: "2026-12-01", status: "paid" } ] },
+      "2027-01": { expenses: [ { id: "a4", name: "jan", amount: 300, dueDate: "2027-01-10", status: "pending" } ] }
+    }
+  });
+  ok(monthKeys.length === 2 && monthKeys[0] === "2026-11" && monthKeys[1] === "2027-01",
+    "ical: meses com contas não pagas (mês só-pago não entra)");
+
   const link = ical.buildEventLink({ name: "crédito", amount: 1747.95, dueDate: "2026-12-19", categoryName: "cartão" }, { hide: false });
   ok(link.startsWith("https://calendar.google.com/calendar/render?action=TEMPLATE") &&
     link.includes("dates=20261219/20261220") &&
@@ -601,7 +622,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     r.querySelector(".report-legend-value")),
     "legenda: nome + valor em cada linha (divisões legíveis)");
 
-  // Exportação Agenda (.ics) com doc real semeado: academia pendente → VEVENT
+  // Exportação Agenda (.ics): modal com FILTRO DE PERÍODO antes de baixar
   const navCfg = Array.from(d2.querySelectorAll(".bottom-nav__item"))
     .find((b) => b.getAttribute("data-tab") === "configuracoes");
   navCfg.click();
@@ -613,13 +634,34 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return origDl.call(this, name, content, mime);
   };
   d2.getElementById("btnExportICS").click();
+  await sleep(60);
+  const icsModal = d2.getElementById("modalCard");
+  ok(!!icsModal.querySelector("#icsFrom") && !!icsModal.querySelector("#icsTo") &&
+    !!icsModal.querySelector("#icsPresets"),
+    "agenda: modal com filtro De/Até + presets de período");
+  const fromSel = icsModal.querySelector("#icsFrom");
+  const toSel = icsModal.querySelector("#icsTo");
+  ok(fromSel.options.length >= 1 && toSel.value >= fromSel.value,
+    "agenda: período default = todos os meses com contas");
+  ok(/1 conta no período/.test(icsModal.querySelector("#icsCount").textContent) &&
+    /Exportar 1 conta/.test(icsModal.querySelector("#icsExportBtn").textContent),
+    "agenda: contagem ao vivo no modal (1 conta semeada)");
+  // preset "Este mês" restringe De/Até ao mês ativo
+  icsModal.querySelector('[data-ics-preset="cur"]').click();
+  await sleep(30);
+  ok(fromSel.value === "2026-12" && toSel.value === "2026-12",
+    "agenda: preset 'Este mês' ajusta o período");
+  // exportar com o período escolhido
+  icsModal.querySelector("#icsExportBtn").click();
   await sleep(40);
   w2.CashFlow.storage.downloadFile = origDl;
   ok(!!icsFile && /^cashflow-contas-\d{4}-\d{2}-\d{2}\.ics$/.test(icsFile.name),
     "agenda: download .ics com nome datado");
   ok(icsFile && icsFile.mime === "text/calendar" &&
     icsFile.content.startsWith("BEGIN:VCALENDAR") && icsFile.content.includes("UID:cashflow-e3@cashflow.app"),
-    "agenda: .ics com VEVENT da conta pendente semeada");
+    "agenda: .ics com VEVENT da conta pendente do período");
+  ok((icsFile.content.match(/BEGIN:VEVENT/g) || []).length === 1,
+    "agenda: só as contas do período vão no arquivo");
 
   dom2.window.close();
 

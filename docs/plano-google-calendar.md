@@ -18,11 +18,18 @@ uma conta específica para a agenda na hora.
 
 ## 2. Todas as contas de uma vez — "Agenda do Google (.ics)" (Configurações)
 
-Botão no card Dados e Backup: gera `cashflow-contas-<data>.ics` (RFC 5545)
-com **todas as contas não pagas** (pendentes + atrasadas, todos os meses,
-ordenadas por vencimento), cada uma com **2 lembretes** (1 dia antes e no
-dia, 9h antes) e UID estável `cashflow-<id>@cashflow.app` — re-importar o
-arquivo atualizado **não duplica**, o Google substitui os eventos.
+Botão no card Dados e Backup abre um **modal com filtro de período**:
+- Presets: **Este mês** · **Próx. 3** · **Próx. 6** · **Todos**;
+- Seletores **De / Até** (meses que têm contas não pagas);
+- **Contagem ao vivo** ("N contas no período · Total R$ X") antes de baixar.
+
+Útil quando você só cadastrou até fev e março pode mudar: exporte
+"Dez/2026 → Fev/2027"; quando chegar março, atualize e exporte o novo
+período. A exportação gera `cashflow-contas-<data>.ics` (RFC 5545) com as
+**contas não pagas do período** (pendentes + atrasadas, ordenadas por
+vencimento), cada uma com **2 lembretes** (1 dia antes e no dia, 9h antes)
+e UID estável `cashflow-<id>@cashflow.app` — re-importar o arquivo
+atualizado **não duplica**, o Google substitui os eventos.
 
 Importação:
 - **PC**: Google Calendar → ⚙ → Configurações → **Importar e exportar** →

@@ -701,6 +701,13 @@ textarea.input { height: auto; padding: 9px 11px; resize: vertical; }
 .backup-actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 18px; }
 .backup-actions .btn { font-size: 12.5px; padding: 7px 11px; }
 .backup-hint { font-size: 11.8px; line-height: 1.55; color: var(--text-muted); margin: 10px 0 0; }
+/* Exportador de agenda (.ics) com filtro de período */
+.ics-presets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ics-presets .seg-btn.is-selected {
+  background: var(--accent); border-color: var(--accent); color: var(--text-inverse);
+}
+.ics-range { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.ics-count { font-size: 13px; font-weight: 600; color: var(--text-primary); margin: 14px 0 0; }
 .side-card__tools .btn { font-size: 11.5px; padding: 6px 9px; }
 
 /* ------------------------------------------------------------------ Modal */

@@ -518,23 +518,136 @@
     ctx.toast("Backup exportado.", "ok");
   }
 
-  /** Agenda do Google: .ics com TODAS as contas não pagas + lembretes. */
-  function handleExportICS() {
+  /**
+   * Agenda do Google: modal com FILTRO DE PERÍODO (presets + De/Até) e
+   * contagem ao vivo, então exporta o .ics só com os meses escolhidos.
+   */
+  function openICSExportModal() {
     var ical = window.CashFlow.ical;
     if (!ical) return;
-    var items = ical.collectUnpaid(db());
-    if (!items.length) {
+    if (!ical.collectUnpaid(db()).length) {
       ctx.toast("Nenhuma conta pendente ou atrasada para exportar. ✓", "ok");
       return;
     }
-    var stamp = todayFileStamp();
-    storage.downloadFile(
-      "cashflow-contas-" + stamp + ".ics",
-      ical.buildICS(items, { hide: db().settings.privacyHidden, stamp: stamp.replace(/-/g, "-") }),
-      "text/calendar"
-    );
-    ctx.toast(items.length + (items.length === 1 ? " conta exportada" : " contas exportadas") +
-      ". Importe no Google Calendar (PC: Configurações → Importar e exportar).", "ok");
+    var active = db().settings.activeMonth;
+    var monthKeys = ical.monthsWithUnpaid(db());
+    if (monthKeys.indexOf(active) < 0) monthKeys.push(active);
+    monthKeys.sort();
+
+    var options = monthKeys.map(function (k) {
+      return '<option value="' + k + '">' + S.escapeHtml(S.monthLabelShort(k)) + "</option>";
+    }).join("");
+
+    var html =
+      '<div class="modal-card__head">' +
+        "<div><h2 class=\"modal-card__title\">Agenda do Google (.ics)</h2>" +
+        '<p class="modal-card__sub">Escolha o período das contas não pagas a exportar</p></div>' +
+        '<button class="row-icon-btn" data-modal-close aria-label="Fechar">' + ICON_X + "</button>" +
+      "</div>" +
+      '<div class="modal-card__body">' +
+        '<div class="seg-group ics-presets" id="icsPresets" role="radiogroup" aria-label="Período predefinido">' +
+          '<button type="button" class="seg-btn" data-ics-preset="cur">Este mês</button>' +
+          '<button type="button" class="seg-btn" data-ics-preset="3m">Próx. 3</button>' +
+          '<button type="button" class="seg-btn" data-ics-preset="6m">Próx. 6</button>' +
+          '<button type="button" class="seg-btn is-selected" data-ics-preset="all">Todos</button>' +
+        "</div>" +
+        '<div class="ics-range">' +
+          '<div class="form-field"><label for="icsFrom">De</label>' +
+            '<select class="input" id="icsFrom">' + options + "</select></div>" +
+          '<div class="form-field"><label for="icsTo">Até</label>' +
+            '<select class="input" id="icsTo">' + options + "</select></div>" +
+        "</div>" +
+        '<p class="ics-count" id="icsCount"></p>' +
+        '<p class="muted sync-foot">No PC: Google Calendar → Configurações → Importar e exportar. ' +
+          'No celular: abra o arquivo baixado e toque em "Adicionar tudo". ' +
+          "Re-exportar e importar de novo não duplica (UID estável).</p>" +
+      "</div>" +
+      '<div class="modal-card__actions">' +
+        '<button class="btn btn-secondary" type="button" data-modal-close>Cancelar</button>' +
+        '<button class="btn btn-primary" type="button" id="icsExportBtn">Exportar .ics</button>' +
+      "</div>";
+
+    ctx.openModal(html, {});
+
+    var fromSel = $("icsFrom");
+    var toSel = $("icsTo");
+    var countEl = $("icsCount");
+    var exportBtn = $("icsExportBtn");
+    var presets = $("icsPresets");
+    fromSel.value = monthKeys[0];
+    toSel.value = monthKeys[monthKeys.length - 1];
+
+    function ensureOption(sel, key) {
+      for (var i = 0; i < sel.options.length; i++) {
+        if (sel.options[i].value === key) return;
+      }
+      var opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = S.monthLabelShort(key);
+      sel.appendChild(opt);
+    }
+    function markPresets() {
+      var ranges = { cur: [active, active], "3m": [active, S.addMonths(active, 2)],
+        "6m": [active, S.addMonths(active, 5)], all: [monthKeys[0], monthKeys[monthKeys.length - 1]] };
+      presets.querySelectorAll("[data-ics-preset]").forEach(function (b) {
+        var r = ranges[b.getAttribute("data-ics-preset")];
+        b.classList.toggle("is-selected", r[0] === fromSel.value && r[1] === toSel.value);
+      });
+    }
+    function updateCount() {
+      var items = ical.collectUnpaid(db(), { fromKey: fromSel.value, toKey: toSel.value });
+      var total = items.reduce(function (s, e) { return s + e.amount; }, 0);
+      countEl.textContent = items.length === 0
+        ? "Nenhuma conta no período."
+        : items.length + (items.length === 1 ? " conta no período" : " contas no período") +
+          " · Total " + S.fmtMoney(total, db().settings.privacyHidden);
+      exportBtn.disabled = !items.length;
+      exportBtn.textContent = items.length
+        ? "Exportar " + items.length + (items.length === 1 ? " conta" : " contas")
+        : "Nada para exportar";
+      markPresets();
+    }
+    presets.addEventListener("click", function (event) {
+      var btn = event.target.closest("[data-ics-preset]");
+      if (!btn) return;
+      var preset = btn.getAttribute("data-ics-preset");
+      var ranges = { cur: [active, active], "3m": [active, S.addMonths(active, 2)],
+        "6m": [active, S.addMonths(active, 5)], all: [monthKeys[0], monthKeys[monthKeys.length - 1]] };
+      var r = ranges[preset];
+      ensureOption(fromSel, r[0]);
+      ensureOption(toSel, r[1]);
+      fromSel.value = r[0];
+      toSel.value = r[1] < r[0] ? r[0] : r[1];
+      updateCount();
+    });
+    fromSel.addEventListener("change", function () {
+      if (toSel.value < fromSel.value) toSel.value = fromSel.value;
+      updateCount();
+    });
+    toSel.addEventListener("change", function () {
+      if (toSel.value < fromSel.value) fromSel.value = toSel.value;
+      updateCount();
+    });
+    exportBtn.addEventListener("click", function () {
+      var items = ical.collectUnpaid(db(), { fromKey: fromSel.value, toKey: toSel.value });
+      if (!items.length) return;
+      var stamp = todayFileStamp();
+      storage.downloadFile(
+        "cashflow-contas-" + stamp + ".ics",
+        ical.buildICS(items, { hide: db().settings.privacyHidden, stamp: stamp }),
+        "text/calendar"
+      );
+      ctx.closeModal();
+      ctx.toast(items.length + (items.length === 1 ? " conta exportada" : " contas exportadas") +
+        ". Importe no Google Calendar (PC: Configurações → Importar e exportar).", "ok");
+    });
+
+    updateCount();
+  }
+
+  /** Agenda do Google: abre o modal com filtro de período e exporta. */
+  function handleExportICS() {
+    openICSExportModal();
   }
 
   function handleExportCSV() {
