@@ -3143,3 +3143,61 @@ body { min-height: 100vh; min-height: 100dvh; }
   [data-theme="dark"] .installment-progress-track { background: var(--bg-surface); }
   [data-theme="dark"] .switch input:checked + .switch__track { background: #2fa37a; }
 }
+
+/* ============================================================================
+   ETAPA 07 — FIT 16:9 (aba Início em desktop ≥1081px, 100% de zoom)
+   A aba vira um app-shell de altura única: margens e espaçamentos compactos e a
+   área de blocos absorve o espaço restante da viewport (js/ui-dashboard.js
+   mede .blocks-viewport e repinta com a altura exata — modo "encaixe").
+   Escopo: apenas body[data-tab="inicio"] em ≥1081px; mobile ≤900px intocado.
+   ============================================================================ */
+@media (min-width: 1081px) {
+  body[data-tab="inicio"] .shell {
+    display: flex;
+    flex-direction: column;
+    margin: 8px auto 12px;
+    padding-bottom: 10px;
+    height: calc(100vh - 20px);
+  }
+  body[data-tab="inicio"] #appMain,
+  body[data-tab="inicio"] #appMain > .tab-panel.is-active {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  body[data-tab="inicio"] [data-panel="inicio"] .page-head { flex: none; padding: 6px 0 8px; }
+  body[data-tab="inicio"] #overflowBanner { flex: none; margin-bottom: 8px; }
+
+  body[data-tab="inicio"] .home-top { gap: 12px; }
+  body[data-tab="inicio"] #homeTop { flex: 1 1 auto; min-height: 0; }
+  body[data-tab="inicio"] #homeTop.is-filled,
+  body[data-tab="inicio"] #homeTop:not(.is-filled) { grid-template-rows: auto minmax(0, 1fr); }
+  body[data-tab="inicio"] .kpi-card { min-height: 0; padding: 8px 12px 9px; }
+  body[data-tab="inicio"] .home-top.is-filled .kpi-card { padding: 8px 12px 9px; }
+  body[data-tab="inicio"] .kpi-card__value { margin-top: 3px; }
+
+  /* Cadeia flex até .blocks-viewport: o alto do treemap passa a ser medido */
+  body[data-tab="inicio"] #homeTop .home-main { display: flex; flex-direction: column; min-height: 0; }
+  body[data-tab="inicio"] .blocks-row { flex: 1 1 auto; min-height: 0; }
+  body[data-tab="inicio"] #blocksArea { display: flex; flex-direction: column; min-height: 0; }
+  body[data-tab="inicio"] #blocksArea .dashed-area { flex: 1 1 auto; min-height: 0; }
+  body[data-tab="inicio"] #blocksArea .blocks-box { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 5px; }
+  body[data-tab="inicio"] #blocksArea .blocks-viewport { flex: 1 1 auto; min-height: 110px; max-height: none; }
+  body[data-tab="inicio"] #blocksFoot { flex: none; margin-top: 6px; }
+  body[data-tab="inicio"] .capacity-caption { flex: none; margin: 0 0 4px; }
+
+  body[data-tab="inicio"] .month-strip { margin-top: 12px; gap: 12px; }
+  body[data-tab="inicio"] .month-chip { padding: 6px 12px; }
+  body[data-tab="inicio"] .month-chip__value { margin-top: 3px; }
+
+  body[data-tab="inicio"] .bottom-grid { margin-top: 12px; gap: 12px; }
+  body[data-tab="inicio"] .bottom-grid .panel-card { padding: 12px 14px; min-height: 0; }
+  body[data-tab="inicio"] .quick-add-list { margin-top: 6px; }
+  body[data-tab="inicio"] .quick-row { padding: 4px 2px; }
+  body[data-tab="inicio"] .timeline { margin-top: 6px; }
+  body[data-tab="inicio"] .timeline__body { margin-top: 6px; max-height: 84px; overflow-y: auto; }
+  body[data-tab="inicio"] .exp-table-head,
+  body[data-tab="inicio"] .exp-row2 { gap: 6px; padding: 5px 6px; }
+  body[data-tab="inicio"] #expensePlanningBody { margin-top: 4px; }
+}
