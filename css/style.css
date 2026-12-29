@@ -974,6 +974,7 @@ textarea.input { height: auto; padding: 9px 11px; resize: vertical; }
 .block.is-dimmed { opacity: 0.38; filter: saturate(0.5); }
 .block__name {
   font-size: 11px;
+  line-height: 1.15;
   font-weight: 600;
   opacity: 0.96;
   max-width: 100%;
@@ -983,6 +984,7 @@ textarea.input { height: auto; padding: 9px 11px; resize: vertical; }
 }
 .block__value {
   font-size: 13.5px;
+  line-height: 1.2;
   font-weight: 700;
   letter-spacing: 0.1px;
   max-width: 100%;
@@ -990,7 +992,7 @@ textarea.input { height: auto; padding: 9px 11px; resize: vertical; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.block__pct { font-size: 10px; font-weight: 600; opacity: 0.88; white-space: nowrap; }
+.block__pct { font-size: 10px; line-height: 1.1; font-weight: 600; opacity: 0.88; white-space: nowrap; }
 .block--sm .block__name { font-size: 9.5px; }
 .block--sm .block__value { font-size: 11.5px; }
 .block--sm .block__pct { font-size: 8.5px; }
