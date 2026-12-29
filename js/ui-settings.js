@@ -518,6 +518,25 @@
     ctx.toast("Backup exportado.", "ok");
   }
 
+  /** Agenda do Google: .ics com TODAS as contas não pagas + lembretes. */
+  function handleExportICS() {
+    var ical = window.CashFlow.ical;
+    if (!ical) return;
+    var items = ical.collectUnpaid(db());
+    if (!items.length) {
+      ctx.toast("Nenhuma conta pendente ou atrasada para exportar. ✓", "ok");
+      return;
+    }
+    var stamp = todayFileStamp();
+    storage.downloadFile(
+      "cashflow-contas-" + stamp + ".ics",
+      ical.buildICS(items, { hide: db().settings.privacyHidden, stamp: stamp.replace(/-/g, "-") }),
+      "text/calendar"
+    );
+    ctx.toast(items.length + (items.length === 1 ? " conta exportada" : " contas exportadas") +
+      ". Importe no Google Calendar (PC: Configurações → Importar e exportar).", "ok");
+  }
+
   function handleExportCSV() {
     // CSV compartilhado da Etapa 04 (BOM, ";", pt-BR) — mesmo utilitário do Fluxo de Caixa.
     if (window.CashFlow.exportCSV) {
@@ -671,6 +690,9 @@
     var btnExport = $("btnExportJSON");
     if (btnExport) btnExport.addEventListener("click", handleExportJSON);
 
+    var btnICS = $("btnExportICS");
+    if (btnICS) btnICS.addEventListener("click", handleExportICS);
+
     var btnImport = $("btnImportJSON");
     var fileInput = $("importFileInput");
     if (btnImport && fileInput) {
@@ -692,6 +714,7 @@
     render: render,
     buildPalette: buildPalette,
     handleExportJSON: handleExportJSON,
+    handleExportICS: handleExportICS,
     handleExportCSV: handleExportCSV,
     isCustomColor: isCustomColor
   };

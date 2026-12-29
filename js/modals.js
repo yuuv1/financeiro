@@ -18,6 +18,7 @@
   var ICON_TRASH = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6"/></svg>';
   var ICON_PENCIL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>';
   var ICON_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+  var ICON_CAL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
 
   function db() { return ctx.getDB(); }
   function money(v) { return S.fmtMoney(v, db().settings.privacyHidden); }
@@ -156,7 +157,10 @@
         '<div class="modal-card__actions modal-card__actions--spread">' +
           (opts.showDelete
             ? '<button class="btn btn-danger-outline btn-sm" type="button" id="' + prefix + 'DeleteBtn">' + ICON_TRASH + '<span class="hide-mobile"> Excluir Despesa</span></button>'
-            : "<span></span>") +
+            : "") +
+          '<button class="btn btn-secondary btn-sm" type="button" id="' + prefix + 'GCalBtn"' +
+            ' title="Abrir no Google Calendar com o evento pré-preenchido">' + ICON_CAL +
+            '<span class="hide-mobile">Google Calendar</span><span class="only-mobile">Agenda</span></button>' +
           '<span class="modal-actions-right">' +
             '<button class="btn btn-secondary" type="button" data-modal-close>Cancelar</button>' +
             '<button class="btn btn-primary" type="submit" id="' + prefix + 'SaveBtn">' +
@@ -251,6 +255,31 @@
     var deleteBtn = $(prefix + "DeleteBtn");
     if (deleteBtn && handlers.onDelete) {
       deleteBtn.addEventListener("click", handlers.onDelete);
+    }
+
+    /* Google Calendar: abre o evento pré-preenchido com os valores ATUAIS do
+       formulário (um clique por conta — sem integração de API). */
+    var gcalBtn = $(prefix + "GCalBtn");
+    if (gcalBtn && window.CashFlow.ical) {
+      gcalBtn.addEventListener("click", function () {
+        var due = dueEl.value;
+        var name = nameEl.value.trim();
+        if (!due || !name) {
+          ctx.toast("Preencha o nome e a data de vencimento para abrir no Calendar.", "error");
+          return;
+        }
+        var cat = S.categoryById(db(), catEl.value || null);
+        var item = {
+          name: name,
+          amount: S.parseMoneyInput(amountEl.value),
+          dueDate: due,
+          categoryName: cat && cat.name ? cat.name : "Sem categoria"
+        };
+        try {
+          window.open(window.CashFlow.ical.buildEventLink(item, { hide: db().settings.privacyHidden }),
+            "_blank", "noopener");
+        } catch (e) { /* popup bloqueado: silencioso */ }
+      });
     }
   }
 

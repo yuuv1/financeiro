@@ -700,6 +700,7 @@ textarea.input { height: auto; padding: 9px 11px; resize: vertical; }
 /* Backup */
 .backup-actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 18px; }
 .backup-actions .btn { font-size: 12.5px; padding: 7px 11px; }
+.backup-hint { font-size: 11.8px; line-height: 1.55; color: var(--text-muted); margin: 10px 0 0; }
 .side-card__tools .btn { font-size: 11.5px; padding: 6px 9px; }
 
 /* ------------------------------------------------------------------ Modal */
