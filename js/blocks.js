@@ -94,9 +94,10 @@
     var W = Math.max(240, opts.width || 320);
     var n = items.length;
 
-    /* Nº de colunas: 4 no normal (o maior vira a 1ª coluna inteira),
-       2 colunas altas no estouro — como nas referências. */
-    var nCols = n <= 1 ? 1 : (isOverflow ? 2 : Math.min(4, n));
+    /* Nº de colunas: até 3 no normal (caixas mais largas, estilo desktop —
+       4 colunas deixava os blocos apertados demais no celular) e 2 colunas
+       altas no estouro. */
+    var nCols = n <= 1 ? 1 : (isOverflow ? 2 : Math.min(3, n));
     nCols = Math.min(nCols, n);
     var maxPerCol = Math.max(1, Math.ceil(n / nCols));
 
@@ -134,7 +135,7 @@
     var gapsW = (nCols - 1) * GAP;
     var netW = Math.max(1, W - gapsW);
     var colTot = sums.reduce(function (s, v) { return s + v; }, 0);
-    var minW = Math.min(netW / nCols, (isOverflow ? 62 : 66) * zoom);
+    var minW = Math.min(netW / nCols, (isOverflow ? 72 : 88) * zoom);
     var widths = cols.map(function (col, ci) {
       var w = colTot > 0 ? (sums[ci] / colTot) * netW : netW / nCols;
       return Math.max(minW, w);
@@ -153,12 +154,12 @@
     /* Altura do mosaico: nº de fileiras da coluna mais cheia. */
     var maxRows = 1;
     cols.forEach(function (col) { if (col.length > maxRows) maxRows = col.length; });
-    var rowH = isOverflow ? 50 : 74;
-    var masterH = Math.round(clamp(maxRows * rowH * zoom, 120, 360));
+    var rowH = isOverflow ? 56 : 92;
+    var masterH = Math.round(clamp(maxRows * rowH * zoom, 140, 460));
 
     /* Alturas ∝ valor dentro da coluna, com piso de legibilidade (nome + valor
        sempre visíveis, como nas referências) renormalizado para preencher a caixa. */
-    var minH = Math.round((isOverflow ? 42 : 48) * zoom);
+    var minH = Math.round((isOverflow ? 52 : 60) * zoom);
     /* masterH cresce o necessário para nenhum bloco ficar abaixo do piso. */
     cols.forEach(function (col) {
       var need = col.length * minH + (col.length - 1) * GAP;
@@ -190,10 +191,10 @@
     var masterHeight = masterH;
 
     if (!isOverflow) {
-      freeRect = { x: 0, y: masterH + 12, w: W, h: Math.round(92 * zoom) };
+      freeRect = { x: 0, y: masterH + 12, w: W, h: Math.round(118 * zoom) };
       masterHeight = freeRect.y + freeRect.h;
     } else {
-      zoneH = Math.round(78 * zoom);
+      zoneH = Math.round(104 * zoom);
       masterHeight = zoneTop + zoneH;
     }
 
@@ -436,10 +437,12 @@
       html += '<div class="limit-line-h" style="top:' + Math.round(res.limitY) + 'px;"></div>';
       html += '<span class="limit-label-h" style="top:' + Math.round(res.limitY) + 'px;">' +
         "LIMITE 100% DA RECEITA</span>";
-      html += '<span class="overflow-zone-h__label" style="top:' +
-        Math.round(res.zoneTop + res.zoneH - 34) + 'px;">ESTOURO: +' +
-        esc(moneyShort(res.overflowAmount)) +
-        (res.revenue > 0 ? " (+" + fmtPct(res.pctUsed - 100) + ")" : "") + "</span>";
+      html += '<div class="overflow-zone-h__label" style="top:' +
+        Math.round(res.zoneTop + res.zoneH - 56) + 'px;">' +
+        '<span class="overflow-zone-h__title">ESTOURO</span>' +
+        '<span class="overflow-zone-h__amount">+' + esc(moneyShort(res.overflowAmount)) +
+        (res.revenue > 0 ? "<em>(+" + fmtPct(res.pctUsed - 100) + ")</em>" : "") +
+        "</span></div>";
     }
 
     res.items.forEach(function (item, index) {
@@ -454,11 +457,17 @@
       var bw = Math.max(10, Math.round(r.w - GAP));
       var bh = Math.max(10, Math.round(r.h - GAP));
       var valueText = moneyShort(item.amount);
-      /* Fonte do valor ajustada à largura útil: nunca corta o número (refs). */
+      /* Fonte ∝ área do bloco (mesmo comportamento do desktop) com encaixe
+         na largura útil: nunca corta o número nem o nome. Bases maiores no
+         mobile (15/12) — o saldo e as caixas são a info principal no celular. */
       var avail = bw - (tier ? 15 : 19);
-      var fsBase = tier ? 11.5 : 13;
-      var fs = Math.max(8.5, Math.min(fsBase, avail / Math.max(1, valueText.length * 0.68)));
-      var fit = Math.abs(fs - fsBase) > 0.2 ? "--block-fs:" + fs.toFixed(1) + "px;" : "";
+      var s = Math.sqrt((r.w * r.h) / 13200);
+      s = Math.max(0.85, Math.min(1.5, s));
+      var fsVal = tier ? 12.5 * s : 15 * s;
+      var fsName = tier ? 10.5 * s : 12 * s;
+      var fs = Math.max(10, Math.min(fsVal, avail / Math.max(1, valueText.length * 0.68)));
+      fsName = Math.min(fsName, Math.max(9.5, avail / Math.max(1, String(item.name).length * 0.56)));
+      var fit = "--block-fs:" + fs.toFixed(1) + "px;";
 
       html += '<button type="button" class="block' + (res.isOverflow ? " block--over" : "") +
         (showValue ? "" : " block--micro") +
@@ -471,7 +480,7 @@
       /* Bolinha da cor original: o CSS so mostra no estado estourado (refs). */
       html += '<span class="block__cat-dot" style="background:' + item.color + '" title="' +
         esc(item.categoryName || "") + '"></span>';
-      html += '<span class="block__name">' + esc(item.name) + "</span>";
+      html += '<span class="block__name" style="font-size:' + fsName.toFixed(1) + 'px">' + esc(item.name) + "</span>";
       if (showValue) html += '<span class="block__value">' + esc(valueText) + "</span>";
       if (showPct) html += '<span class="block__pct">' + pct + "</span>";
       html += "</span></button>";
@@ -480,9 +489,12 @@
     if (res.freeRect) {
       var freeAmount = res.revenue - res.totalExpenses;
       var freePct = res.revenue > 0 ? fmtPct((freeAmount / res.revenue) * 100) : "0%";
+      /* Destaque de 2 linhas: a sobra é a informação principal no celular. */
       html += '<div class="free-block-h" style="top:' + Math.round(res.freeRect.y) +
-        "px;height:" + Math.round(res.freeRect.h) + 'px;">SALDO LIVRE: ' +
-        esc(moneyShort(freeAmount)) + " (" + freePct + ")</div>";
+        "px;height:" + Math.round(res.freeRect.h) + 'px;">' +
+        '<span class="free-block-h__label">SALDO LIVRE</span>' +
+        '<span class="free-block-h__amount">' + esc(moneyShort(freeAmount)) +
+        "<em>(" + freePct + ")</em></span></div>";
     }
 
     html += "</div></div>";
