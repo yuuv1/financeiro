@@ -542,6 +542,24 @@ svg { flex: none; }
 }
 .settings-col { display: flex; flex-direction: column; gap: 20px; }
 .settings-card { padding: 20px 22px 22px; }
+
+/* Desktop: colunas BALANCEADAS (masonry). Antes ficava 1 card na coluna
+   esquerda e 7 empilhados na direita (rolagem enorme). Multi-coluna com
+   break-inside: avoid distribui os cards em 2 (≥901px) ou 3 (≥1201px)
+   colunas com alturas equilibradas, sem tocar no mobile (≤900px segue
+   grid de 1 coluna com os rótulos de grupo). */
+@media (min-width: 901px) {
+  .settings-grid {
+    display: block;
+    columns: 2;
+    column-gap: 20px;
+  }
+  .settings-col { display: contents; }
+  .settings-card { break-inside: avoid; margin-bottom: 20px; }
+}
+@media (min-width: 1201px) {
+  .settings-grid { columns: 3; }
+}
 .settings-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .total-pill {
   font-size: 12.5px;
